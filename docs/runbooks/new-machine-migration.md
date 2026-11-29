@@ -17,7 +17,7 @@
 ## 3. 新机基础层（人工一次性）
 - 工具链：pwsh 7、git、node、corepack pnpm@11.28.5（dsh 桌面用）、gh CLI。
 - 宿主 App：ZCode、Codex、Antigravity、WorkBuddy（仅 CN 版，intl 已退役勿装回）、dsh、T3 CLI；claude 可选。
-- v2rayN 就绪并沿用同一出口节点 → 逐宿主登录 → `gh auth login` → clone 控制仓 → 解压快照。
+- v2rayN 就绪并沿用同一出口节点 → 逐宿主登录 → `gh auth login` → clone 控制仓与 vps-ssh-launcher（Codex 模型目录/压缩阈值契约与校验脚本所在仓）→ 解压快照。
 
 ## 4. 控制面恢复执行序（新机）
 按序执行，证据先于断言：
@@ -34,7 +34,7 @@
 | 宿主 | 手工项 |
 | --- | --- |
 | zcode | App + login；`~/.zcode/cli/config.json` 对齐 enabledPlugins（android-emulator=false、computer-use 保留）与 mcp.servers（不在 skills.json 管辖）；memory 走 §4.5 |
-| codex | 安装 + apikey auth；config.toml 交投影接管，勿手拷 |
+| codex | 安装 + apikey auth；config.toml 交投影接管，勿手拷；压缩阈值钉值（真源与校验= vps-ssh-launcher `docs/runbooks/codex-model-catalog-change.md`）：`cockpit-model-catalog.json` + `cockpit-model-catalog.meta.json` 成对拷（hash 须一致）、`.cockpit-experimental-model-catalog-config.json`（version=4 + migrations 标记，整拷连带默认推理档/展示名）、`.cockpit-experimental-model-catalog-enabled` 与 `.cockpit-experimental-model-catalog-user-customized` 两标记；Cockpit「实验性模型管理」开关保持开启（关闭=按设计删编辑器/标记/受管目录，2026-11-28 钉值丢失根因）；`config.toml` 顶层不得出现 `model_context_window`/`model_auto_compact_token_limit`；恢复后跑 `verify-codex-model-context.ps1` + `cockpit_model_catalog_context.py` 双校验，`CONTEXT_VERIFY=PASS` 后重启 desktop |
 | Antigravity | `~/.gemini/config/config.json` EAGER + read_url(*) + url(*)；deny/ask disk 护栏；代理 DLL v2.4 链（主副本 port=10808，ensure 自愈源=主副本）；`ui.load_notify=none` 双 config + ensure 指纹 ui_notify 守护；汉化=官方扩展路线 zh-cn 1.106.0（asar 路线已废弃勿重开）；Cockpit Tools 整拷 `~/.antigravity_cockpit`（webdav_sync 关、debugLogs 关、UI 代理 127.0.0.1:10808） |
 | workbuddy | 仅 CN 版；登录；T3 双面 `~/.workbuddy/mcp.json` + `~/.codebuddy/.mcp.json`（serverUrl + headers）；`~/.codebuddy` 应用数据随包 |
 | dsh | 桌面 = Electron 独占 CLI 永拒 → 手工 deps + bundles + corepack pnpm@11.28.5；插件钉版本 dsh-ops 0.5.5 / task-board 0.4.21 / thinking-levels 4.6.0；Bearer key 凭据 |
