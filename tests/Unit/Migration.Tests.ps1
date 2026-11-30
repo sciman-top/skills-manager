@@ -288,15 +288,43 @@ Describe 'Migration credential unlock' {
         $written.mcp_servers[0].headers.'X-Fixture' | Should -Be 'fixture-value'
     }
 
-    It 'apply auto-unlocks private credential packages without prompting' {
+    It 'blocks a no-Git host restore before changing credentials or invoking install' {
+        $packageRoot = Join-Path $TestDrive 'blocked-apply'
+        New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $packageRoot 'install.ps1') -Value "throw 'install must not run'"
+        $packageRoot = New-UnlockPackageFixture -Name 'blocked-apply' -CredentialDocument ([pscustomobject]@{
+                schema_version = 1
+                mcp_servers = @([pscustomobject]@{ name = 'fixture-mcp'; env = [pscustomobject]@{ FIXTURE_ENDPOINT = 'https://fixture.invalid' } })
+            })
+        $cfgPath = New-UnlockWorkspaceConfig
+        $original = [IO.File]::ReadAllBytes($cfgPath)
+        Mock Test-ConfiguredHostProjection { $true }
+        $oldRoot = $Root
+        $oldCfgPath = $CfgPath
+        try {
+            $Root = $packageRoot
+            $CfgPath = $cfgPath
+            { Invoke-MigrationApplyCommand @('--skip-mcp') } | Should -Throw '*clean Git commit*'
+        }
+        finally {
+            $Root = $oldRoot
+            $CfgPath = $oldCfgPath
+        }
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($cfgPath)) | Should -Be ([Convert]::ToBase64String($original))
+    }
+
+    It 'apply auto-unlocks private credential packages and forwards only an explicit override' -ForEach @(
+        @{ Override = $false }, @{ Override = $true }
+    ) {
         # 假 install.ps1 必须先于 content manifest 生成写入，才能通过完整性闭包校验。
-        $packageRoot = Join-Path $TestDrive 'unlock-apply'
+        $fixtureName = 'unlock-apply-' + [string]$Override
+        $packageRoot = Join-Path $TestDrive $fixtureName
         New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
         @'
-param([string]$Mode, [switch]$SkipRebuildLocked, [switch]$SyncMcp)
-Set-Content -LiteralPath (Join-Path $PSScriptRoot 'applied.marker') -Value 'applied'
+param([string]$Mode, [switch]$SkipRebuildLocked, [switch]$SyncMcp, [switch]$AllowUnverifiedHostProjection)
+Set-Content -LiteralPath (Join-Path $PSScriptRoot 'applied.marker') -Value ([string][bool]$AllowUnverifiedHostProjection)
 '@ | Set-Content -LiteralPath (Join-Path $packageRoot 'install.ps1') -Encoding UTF8
-        $packageRoot = New-UnlockPackageFixture -Name 'unlock-apply' -CredentialDocument ([pscustomobject][ordered]@{
+        $packageRoot = New-UnlockPackageFixture -Name $fixtureName -CredentialDocument ([pscustomobject][ordered]@{
                 schema_version = 1
                 mcp_servers = @(
                     [pscustomobject][ordered]@{ name = 'fixture-mcp'; env = [pscustomobject][ordered]@{ FIXTURE_ENDPOINT = 'https://fixture.invalid' } }
@@ -305,13 +333,16 @@ Set-Content -LiteralPath (Join-Path $PSScriptRoot 'applied.marker') -Value 'appl
         $cfgPath = New-UnlockWorkspaceConfig
         # 若解锁路径触发口令提示（本包为明文凭据，不应提示），测试立即失败。
         Mock Read-Host { throw 'migration-apply must not prompt for a passphrase' }
+        if ($Override) { Mock Test-ConfiguredHostProjection { $true } }
 
         $oldRoot = $Root
         $oldCfgPath = $CfgPath
         try {
             $Root = $packageRoot
             $CfgPath = $cfgPath
-            $result = Invoke-MigrationApplyCommand @('--skip-mcp', '--json') | ConvertFrom-Json
+            $applyTokens = @('--skip-mcp', '--json')
+            if ($Override) { $applyTokens += '--allow-unverified-host-projection' }
+            $result = Invoke-MigrationApplyCommand $applyTokens | ConvertFrom-Json
         }
         finally {
             $Root = $oldRoot
@@ -319,8 +350,41 @@ Set-Content -LiteralPath (Join-Path $PSScriptRoot 'applied.marker') -Value 'appl
         }
 
         $result.exit_code | Should -Be 0
+        $result.allow_unverified_host_projection | Should -Be $Override
         Test-Path -LiteralPath (Join-Path $packageRoot 'applied.marker') | Should -BeTrue
+        (Get-Content -LiteralPath (Join-Path $packageRoot 'applied.marker')) | Should -Be ([string][bool]$Override)
         $written = Get-ContentUtf8 $cfgPath | ConvertFrom-Json
         $written.mcp_servers[0].env.FIXTURE_ENDPOINT | Should -Be 'https://fixture.invalid'
+    }
+
+    It 'requires explicit consent before credential restoration dirties a clean host-projection source' {
+        $packageRoot = Join-Path $TestDrive 'clean-source-apply'
+        New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $packageRoot 'install.ps1') -Value "throw 'install must not run'"
+        $packageRoot = New-UnlockPackageFixture -Name 'clean-source-apply' -CredentialDocument ([pscustomobject]@{
+                schema_version = 1
+                mcp_servers = @([pscustomobject]@{ name = 'fixture-mcp'; env = [pscustomobject]@{ FIXTURE_ENDPOINT = 'https://fixture.invalid' } })
+            })
+        $cfgPath = New-UnlockWorkspaceConfig
+        $original = [IO.File]::ReadAllBytes($cfgPath)
+        Mock Test-ConfiguredHostProjection { $true }
+        Mock Invoke-HostProjectionGitText {
+            param($repositoryPath, $gitArguments)
+            if ($gitArguments[0] -eq 'status') { return '' }
+            if ($gitArguments[-1] -eq 'HEAD') { return ('a' * 40) }
+            return 'true'
+        }
+        $oldRoot = $Root
+        $oldCfgPath = $CfgPath
+        try {
+            $Root = $packageRoot
+            $CfgPath = $cfgPath
+            { Invoke-MigrationApplyCommand @('--skip-mcp') } | Should -Throw '*--allow-unverified-host-projection*'
+        }
+        finally {
+            $Root = $oldRoot
+            $CfgPath = $oldCfgPath
+        }
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($cfgPath)) | Should -Be ([Convert]::ToBase64String($original))
     }
 }

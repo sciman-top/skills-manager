@@ -6,7 +6,8 @@ param(
     [string]$Root = $PSScriptRoot,
     [switch]$SyncMcp,
     [switch]$SkipEnvironmentCheck,
-    [switch]$SkipRebuildLocked
+    [switch]$SkipRebuildLocked,
+    [switch]$AllowUnverifiedHostProjection
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,12 +74,13 @@ if (-not $SkipEnvironmentCheck) {
 }
 
 if ($Mode -eq "CurrentUser") {
+    $projectionArgs = if ($AllowUnverifiedHostProjection) { @('-AllowUnverifiedHostProjection') } else { @() }
     if ((Test-Path -LiteralPath $lockPath -PathType Leaf) -and -not $SkipRebuildLocked) {
-        Invoke-PowerShellFile "rebuild locked sources" $entryPath @("更新", "-Locked")
+        Invoke-PowerShellFile "rebuild locked sources" $entryPath (@("更新", "-Locked") + $projectionArgs)
     }
     else {
         Invoke-PowerShellFile "build" $buildPath
-        Invoke-PowerShellFile "build and apply" $entryPath @("构建生效")
+        Invoke-PowerShellFile "build and apply" $entryPath (@("构建生效") + $projectionArgs)
     }
 
     if ($SyncMcp) {

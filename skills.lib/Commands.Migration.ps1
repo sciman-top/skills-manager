@@ -211,10 +211,11 @@ function Get-MigrationUnlockTokens([string[]]$Tokens) {
 }
 
 function Get-MigrationApplyTokens([string[]]$Tokens) {
-    $result = [ordered]@{ skip_mcp = $false; json = $false }
+    $result = [ordered]@{ skip_mcp = $false; allow_unverified_host_projection = $false; json = $false }
     foreach ($token in @($Tokens)) {
         switch ([string]$token) {
             '--skip-mcp' { $result.skip_mcp = $true; continue }
+            '--allow-unverified-host-projection' { $result.allow_unverified_host_projection = $true; continue }
             '--json' { $result.json = $true; continue }
             default { throw ("migration-apply 不支持参数：{0}" -f $token) }
         }
@@ -295,16 +296,28 @@ function Invoke-MigrationApplyCommand([string[]]$Tokens) {
     $manifest = Get-ContentUtf8 $manifestPath | ConvertFrom-Json
     Assert-MigrationContentIntegrity $Root $manifest | Out-Null
     Need ([string]$manifest.kind -eq 'migration' -and [string]$manifest.mode -in @('all','general','private-general','private-all')) 'migration-apply 只接受 all、general 或私用迁移包'
-    if ([string]$manifest.mode -in @('private-general','private-all') -and [bool]$manifest.includes_credentials) { Invoke-MigrationUnlockCommand @('--yes') | Out-Null }
     $installPath = Join-Path $Root 'install.ps1'
     Need (Test-Path -LiteralPath $installPath -PathType Leaf) '迁移包缺少 install.ps1'
+    # Validate promotion before credential restoration can dirty skills.json.
+    # Snapshots intentionally carry no Git history; never create history or
+    # silently bypass the normal host-projection provenance requirement.
+    $willUnlock = [string]$manifest.mode -in @('private-general','private-all') -and [bool]$manifest.includes_credentials
+    # LoadCfg performs directory/config repair, so use read-only parsing here.
+    $preflightRaw = (Get-ContentUtf8 $CfgPath) -replace '(?m)^\s*//.*', ''
+    $preflightCfg = Normalize-Cfg ($preflightRaw | ConvertFrom-Json)
+    $promotion = Get-HostProjectionPromotionContext $preflightCfg -AllowUnverified:$options.allow_unverified_host_projection
+    if ($promotion.required -and $willUnlock -and -not $options.allow_unverified_host_projection) {
+        throw '迁移恢复凭据会修改 skills.json，无法保持 clean Git commit。请先完成备份与写集预演，仅在明确接受风险时使用 migration-apply --allow-unverified-host-projection。'
+    }
+    if ($willUnlock) { Invoke-MigrationUnlockCommand @('--yes') | Out-Null }
     $pwsh = Get-Command pwsh -ErrorAction Stop | Select-Object -First 1
     $installArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$installPath,'-Mode','CurrentUser','-SkipRebuildLocked')
+    if ($options.allow_unverified_host_projection) { $installArgs += '-AllowUnverifiedHostProjection' }
     if (-not $options.skip_mcp) { $installArgs += '-SyncMcp' }
     & $pwsh.Source @installArgs
     $exitCode = $LASTEXITCODE
     Need ($exitCode -eq 0) ("迁移安装失败，exit={0}" -f $exitCode)
-    $result = [pscustomobject]@{ command = 'migration-apply'; mode = [string]$manifest.mode; sync_mcp = (-not $options.skip_mcp); exit_code = $exitCode; host_loaded = $false; live_accepted = $false }
+    $result = [pscustomobject]@{ command = 'migration-apply'; mode = [string]$manifest.mode; sync_mcp = (-not $options.skip_mcp); allow_unverified_host_projection = [bool]$options.allow_unverified_host_projection; promotion_mode = [string]$promotion.promotion_mode; exit_code = $exitCode; host_loaded = $false; live_accepted = $false }
     if ($options.json) { return ($result | ConvertTo-Json -Depth 8) }
     Write-Host ("迁移安装完成：mode={0}，MCP同步={1}" -f $manifest.mode, (-not $options.skip_mcp)) -ForegroundColor Green
     return $result
@@ -395,7 +408,7 @@ function Invoke-MigrationCommand([string[]]$Tokens) {
             apply = if ($options.mode -eq 'rescan') {
                 @('先在新电脑安装同版本的 skills-manager', '在新电脑运行 skills.ps1 发现', '按需运行 skills.ps1 安装 和 同步MCP')
             } elseif ($privateMode) {
-                @('解压后运行 migration-apply（本包为明文私用快照，不需要口令）', '不要上传公共 GitHub、公共 Release 或公共网盘', '公共 Git clone/fork/tag 才是持续开发真值；本快照不含 Git 历史', '在新电脑开启全新宿主会话验证')
+                @('先备份与预演写集；本包为明文私用快照，不需要口令', '无 Git 快照的宿主投影须明确接受风险后运行 migration-apply --allow-unverified-host-projection', '不要上传公共 GitHub、公共 Release 或公共网盘', '公共 Git clone/fork/tag 才是持续开发真值；本快照不含 Git 历史', '在新电脑开启全新宿主会话验证')
             } else {
                 @('解压后运行 migration-apply', '公共 Git clone/fork/tag 才是持续开发真值；本快照不含 Git 历史', '在新电脑开启全新宿主会话验证')
             }
