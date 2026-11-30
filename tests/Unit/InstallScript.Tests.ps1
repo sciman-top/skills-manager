@@ -53,6 +53,20 @@ exit 0
         ($calls -join "|") | Should -Be "build|skills doctor --strict"
     }
 
+    It 'forwards only the explicit host-projection override through the snapshot install path' -ForEach @(
+        @{ Override = $false }, @{ Override = $true }
+    ) {
+        $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+        $workspace = Join-Path $TestDrive ('install-snapshot-' + [string]$Override)
+        New-InstallFixture $workspace
+        $overrideArgs = @('-AllowUnverifiedHostProjection') | Where-Object { $Override }
+        $overrideArgs = @($overrideArgs)
+        & pwsh -NoProfile -File (Join-Path $repoRoot 'install.ps1') -Root $workspace -Mode CurrentUser -SkipRebuildLocked -SkipEnvironmentCheck @overrideArgs | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $expected = if ($Override) { 'build|skills 构建生效 -AllowUnverifiedHostProjection|skills doctor --strict' } else { 'build|skills 构建生效|skills doctor --strict' }
+        ((Get-Content -LiteralPath (Join-Path $workspace 'calls.log')) -join '|') | Should -Be $expected
+    }
+
     It "keeps managed-link-only whole-root migration inside the rollback transaction" {
         $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..\..")).Path
         $source = Get-Content -LiteralPath (Join-Path $repoRoot 'src\Commands\Install.ps1') -Raw

@@ -211,7 +211,7 @@ Skills 管理器（中文菜单）
   .\skills.ps1 清理无效映射 [--yes] [--no-build]
   .\skills.ps1 迁移 --mode private-all|rescan [--version <version>] [--out <迁移包.zip>] [--force]
   .\skills.ps1 migration-unlock [--credentials <MIGRATION-MCP-CREDENTIALS.json|.enc.json>] [--yes]
-  .\skills.ps1 migration-apply [--skip-mcp] [--json]
+  .\skills.ps1 migration-apply [--skip-mcp] [--allow-unverified-host-projection] [--json]
   .\skills.ps1 release-update --check|--apply --yes [--sync-mcp] [--json]
 
 MCP：
