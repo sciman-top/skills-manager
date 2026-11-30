@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $repoRoot 'src/Domain/OperationPlan.ps1')
     . (Join-Path $repoRoot 'src/Application/HostRegistry.ps1')
@@ -85,7 +85,7 @@ Describe 'Checked-in rule content' {
         $antigravity | Should -Match 'Antigravity 平台差异'
         $antigravity | Should -Match '\.agents/rules/'
         $antigravity | Should -Match 'trigger: always_on'
-        $antigravity | Should -Match '@\[Project contract\]\(\.\./\.\./AGENTS\.md\)'
+        $antigravity | Should -Match '\[label\]\(relpath\)'
     }
 
     It 'keeps the project contract bounded and its Claude wrapper canonical' {

@@ -23,7 +23,7 @@ WorkBuddy 国内版与国际版必须视为两个独立投影实例：分别使�
 
 执行面沿用宿主原生选择：规则只声明冷发现、读取授权与依赖闭包，不固定子代理、模型、effort 或执行合同，也不写宿主的 `agents` 目录。项目侧代理桥接与执行许可已退休；文件投影、新会话加载和自然流量验收仍须分别记录。
 
-项目根 `AGENTS.md` 继续由每个仓库独立维护。Claude 用 `CLAUDE.md` 的 `@AGENTS.md` 引用承接；Antigravity 原生读取 `AGENTS.md`，仓根已有 `AGENTS.md` 时**禁止**保留 `.agents/rules/00-project.md` 内联副本（否则会双倍注入）。仅在确需独立条件规则目录时使用 `.agents/rules/*.md`，必须包含合法 `trigger: always_on/model_decision/glob/manual` 前言，内联语法为 `@[Project contract](../../AGENTS.md)`；裸 `@文件` 只表示路径引用。依据：[Antigravity Rules](https://antigravity.google/docs/rules)（2026-10-08 读取）与本机 Antigravity 实测。WorkBuddy 静态报告列出候选文件、遮蔽和独立目录组，明确未检查的仓外祖先、imports、解析及条件激活，不宣称完整加载。已退役的旧 `~/.codebuddy` 目录（无活跃 `CODEBUDDY.md/.mdc` 且存在 `CODEBUDDY.md.retired*` 标记）不再作为活跃 peer 触发误报。
+项目根 `AGENTS.md` 继续由每个仓库独立维护。Claude 用 `CLAUDE.md` 的 `@AGENTS.md` 引用承接；Antigravity 原生读取 `AGENTS.md`，仓根已有 `AGENTS.md` 时**禁止**保留 `.agents/rules/00-project.md` 内联副本（否则会双倍注入）。仅在确需独立条件规则目录时使用 `.agents/rules/*.md`，必须包含合法 `trigger: always_on/model_decision/glob/manual` 前言，内联用 `@[label](relpath)` 语法（例如在项目 `.agents/rules/*.md` 内写指向 `../../AGENTS.md` 的链接；全局 `GEMINI.md` 内勿写字面 `@../../AGENTS.md` 示例，以免宿主 `rules.go` 相对 `~/.gemini/` 误解析 `C:\Users\AGENTS.md`）；裸 `@文件` 只表示路径引用。依据：[Antigravity Rules](https://antigravity.google/docs/rules)（2026-10-08 读取）与本机 Antigravity 实测。WorkBuddy 静态报告列出候选文件、遮蔽和独立目录组，明确未检查的仓外祖先、imports、解析及条件激活，不宣称完整加载。已退役的旧 `~/.codebuddy` 目录（无活跃 `CODEBUDDY.md/.mdc` 且存在 `CODEBUDDY.md.retired*` 标记）不再作为活跃 peer 触发误报。
 
 Claude Desktop 的 Code tab 使用 Claude Code 本机规则；普通 Chat 与 Cowork 的 Customize instructions 是独立 profile 配置，不属于本文件投影。依据：[Claude Code memory](https://code.claude.com/docs/en/memory)、[Claude Desktop](https://code.claude.com/docs/en/desktop)（2026-10-17 读取）。
 
