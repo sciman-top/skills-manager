@@ -8,7 +8,7 @@
 ### B.2 诊断与强制
 - 最小诊断用当前 Antigravity/CLI help 与规则面板；优先新 workspace 会话核对实际加载，不可观察时按 `platform_na` 记替代证据与复测条件。
 - `@` 引用仅限受控、仓库内、可审查的规则承接；禁引凭据、私有状态、网络内容或仓外未审查文件。
-- 权限与危险操作用宿主 approval/policy、hooks、checkpoint/restore 或 CI；GEMINI.md 只写行为与验收。为抑制宿主安全审查（`severe_internal_risks_agy`）与长上下文配额放大：优先用内置读写搜索工具代替 shell 管道/临时脚本；涉及凭据/认证/远端日志的探查应合并为单次脱敏执行并独立短会话收口，长会话过 150K 及时 `/compact` 或切新会话。
+- 权限与危险操作用宿主 approval/policy、hooks、checkpoint/restore 或 CI；GEMINI.md 只写行为与验收。为抑制宿主安全审查（`severe_internal_risks_agy`）与主上下文膨胀：Antigravity 主代理无内置 grep/glob，大范围只读排查或需读超过 2 个大文件时优先委派上下文隔离的 `research` 子代理；主会话仅用 `read_file` 按 `StartLine/EndLine` 精准读片段、禁止无范围并行整文件盲读，避免复杂 shell 管道；涉及凭据/认证/远端日志的探查合并为单次脱敏执行，独立任务优先新开会话（避免高频 `/compact` 破坏缓存）。
 - 改规则后需新会话或宿主 reload/refresh 复核；静态一致最多证明 `repo_verified/filesystem_projected`。
 - 未经当前任务授权不重启/停止/杀掉/启动 Antigravity，不改账号、provider、模型、权限、会话或 MCP。
 ### B.3 回退
