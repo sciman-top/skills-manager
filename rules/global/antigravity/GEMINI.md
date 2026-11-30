@@ -51,7 +51,7 @@
 ### B.2 诊断与强制
 - 最小诊断用 Antigravity/CLI help 与规则面板，优先新会话核对加载；不可观察记 `platform_na`。
 - `@` 仅引仓内受控规则，禁引凭据、私有状态或仓外文件。
-- 权限与危险操作交宿主 policy/hooks/CI；GEMINI.md 只写行为与验收。查证先定位再读：用原生搜索或只读 `rg` 返回位置，再按 `StartLine/EndLine` 读片段；`run_command` 探查须过滤/截断 stdout（如 `rg -m`、`Select-Object -First`）；禁盲目整文件批量 `read_file`。委派按 A.2 独立切片判断，不按文件数自动触发；不以阈值压缩代替控输入膨胀。凭据/认证/远端日志探查合并为单次脱敏执行。
+- 权限与危险操作交宿主 policy/hooks/CI；GEMINI.md 只写行为与验收。查证先定位再读：优先 `rg`/只读脚本返回位置或汇总（主会话单次 stdout 控在约 40 行内，长输出落盘读摘要），再按 `StartLine/EndLine` 读片段；禁盲目整文件批量 `read_file`。多步只读探查、日志取证或跨模块调研优先委派上下文隔离的 `research`/`self` 子代理只回传紧凑结论（防单轮滚过 100K–200K）；不以阈值压缩代替控输入膨胀。防缓存击穿与 >200K 放大：同会话不切模型/推理档，长会话中改写或投影规则延至收尾一步，任务闭环或跨 >5 分钟等待后优先新开短会话。凭据/认证/远端日志探查合并为单次脱敏执行并独立短会话收口。
 - 改规则须新会话或 reload 复核；静态一致仅证 `repo_verified/filesystem_projected`。
 - 未经授权不重启/停杀 Antigravity，不改账号、provider、模型、权限、会话或 MCP。
 ### B.3 回退
