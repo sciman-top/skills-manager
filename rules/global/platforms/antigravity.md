@@ -8,7 +8,7 @@
 ### B.2 诊断与强制
 - 最小诊断用当前 Antigravity/CLI help 与规则面板；优先新 workspace 会话核对实际加载，不可观察时按 `platform_na` 记替代证据与复测条件。
 - `@` 引用仅限受控、仓库内、可审查的规则承接；禁引凭据、私有状态、网络内容或仓外未审查文件。
-- 权限与危险操作用宿主 approval/policy、hooks、checkpoint/restore 或 CI；GEMINI.md 只写行为与验收。查证先定位再读取：按可用工具用原生搜索或只读 `rg` 等命令返回匹配位置，再用 `read_file` 的 `StartLine/EndLine` 读取必要片段；不要用连续通读大文件代替搜索，也不为避免 shell 而改为批量整文件读取。委派按 A.2/B.2 的独立切片与收益判断，不以文件数量自动触发；不以 token 阈值或每轮压缩代替修复输入膨胀。涉及凭据/认证/远端日志的探查合并为单次脱敏执行。
+- 权限与危险操作用宿主 approval/policy、hooks、checkpoint/restore 或 CI；GEMINI.md 只写行为与验收。查证先定位再读取：按可用工具用原生搜索或只读 `rg` 等命令返回匹配位置，再用 `read_file` 的 `StartLine/EndLine` 读取必要片段；`run_command` 探查须过滤或截断输出（如 `rg -m`、`Select-Object -First`），避免单次 stdout 灌入大量原文；不要用连续通读大文件代替搜索，也不为避免 shell 而改为批量整文件读取。委派按 A.2/B.2 的独立切片与收益判断，不以文件数量自动触发；不以 token 阈值或每轮压缩代替修复输入膨胀。涉及凭据/认证/远端日志的探查合并为单次脱敏执行。
 - 改规则后需新会话或宿主 reload/refresh 复核；静态一致最多证明 `repo_verified/filesystem_projected`。
 - 未经当前任务授权不重启/停止/杀掉/启动 Antigravity，不改账号、provider、模型、权限、会话或 MCP。
 ### B.3 回退

@@ -1,6 +1,8 @@
 # Generated and materialized payloads
 agent/
 vendor/
+imports/
+artifacts/
 reports/
 .worktrees/
 .txn/
