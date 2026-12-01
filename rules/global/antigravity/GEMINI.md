@@ -49,10 +49,10 @@
 - 宿主沿目录到 workspace 根原生读 `AGENTS.md`/`GEMINI.md`、`.agents/` 同名文件及 `.agents/rules/*.md`；仓根已有 `AGENTS.md` 时禁止再留 `.agents/rules/00-project.md` 副本。仅确需条件/子目录规则时用 `.agents/rules/*.md`：须含合法 YAML `trigger: always_on/model_decision/glob/manual`（缺项静默丢弃；只扫直接子文件），内联用 `@` + `[label](relpath)`（全局禁写连字符面量以防 `rules.go` 解析报错）。仓根 `GEMINI.md` 的 `@AGENTS.md` 仅作 Gemini CLI 兼容。
 - 官方限额：单文件 24,000 bytes（展开后），全局+`always_on` 合计 20,000 tokens；本仓另保 12,000 字符旧兼容预算与 16 KiB/130 行预算，根规则保持短小。
 ### B.2 诊断与强制
-<!-- B.2 quota line verified 2026-12-01: antigravity.google/docs/learn/context-and-tokens, /docs/commands/compact, /docs/subagents; local per-call ledger 1868 model calls -->
+<!-- quota: 2026-12-01 | blog/changes-to-antigravity-plans, aistudio pricing, cli#1886 | 台账 D:\TOOL\antigravity-quota-forensics -->
 - 最小诊断用 Antigravity/CLI help 与规则面板，优先新会话核对加载；不可观察记 `platform_na`。
 - `@` 仅引仓内受控规则，禁引凭据、私有状态或仓外文件。
-- 权限与危险操作交宿主 policy/hooks/CI；GEMINI.md 只写行为与验收。配额≈步数×上下文，每步全量重读：先 `rg` 取行号，再按 `StartLine/EndLine` 读≤150 行，单次 stdout≤40 行；单轮累计>300 行或需通读>100KB 文件时交 `research` 子代理（`invoke_subagent`）代读，主会话只收≤40 行结论加 file:line。`run_command` 一条只做一件事，不串联，不包 `pwsh -Command`；凭据、`git push`、远端运维不在本宿主做。一会话一阶段（约 40 步），阶段毕出交接摘要即停；空闲>5 分钟后新开短会话。同会话不切模型/推理档；额度耗尽先裸 `/compact` 再换模型；规则投影留到会话收尾。不以压缩代替控输入。
+- 权限与危险操作交宿主 policy/hooks/CI；GEMINI.md 只写行为与验收。配额按各模型 API 单价扣减：Carbon 12-01 起翻倍，Hydrogen 每次约 Carbon 的 1/3，重活先用 Hydrogen。先 `rg` 定位再按需读取，日志/JSON 用脚本聚合、避免短轮询；非守护 `run_command` 设有界等待。不按次数/上下文阻断对话，不要求压缩后继续；仅阶段末建议一次 `/compact`，自动压缩交宿主（整段重读未缓存）。子代理独立分工、限返回量，模型/effort 继承宿主。shell 单条不串联；查改自身 hooks/权限/凭据/账号库或远端运维触发隐藏升级审查，均不在本宿主做。额度耗尽即停，不重试换号；勿再叠加规则段或守卫 hook。`git push` 不在本宿主做，投影留到收尾。
 - 改规则须新会话或 reload 复核；静态一致仅证 `repo_verified/filesystem_projected`。
 - 未经授权不重启/停杀 Antigravity，不改账号、provider、模型、权限、会话或 MCP。
 ### B.3 回退
