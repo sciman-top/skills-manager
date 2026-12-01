@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": "2026-11-27T10:56:46.6462069Z",
+  "generated_at": "2026-12-01T04:05:10.0770952Z",
   "vendors": [
     {
       "name": "agent-skills-2",
@@ -93,15 +93,6 @@
       "skill": "skills\\productivity\\grilling",
       "sparse": true,
       "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a"
-    },
-    {
-      "name": "manim-composer",
-      "mode": "manual",
-      "repo": "https://github.com/adithya-s-k/manim_skill.git",
-      "ref": "main",
-      "skill": "skills\\manim-composer",
-      "sparse": false,
-      "commit": "cef045011722d285692e3381d12d4d637da56e18"
     },
     {
       "name": "mcp-cli",
