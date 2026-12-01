@@ -1,7 +1,16 @@
-# Generated and cached skill payloads
+# Generated and materialized payloads
 agent/
 vendor/
-reports/skill-audit/
+imports/
+artifacts/
+reports/
+.worktrees/
+.txn/
+
+# Build & dependency directories
+node_modules/
+dist/
+build/
 
 # Local caches and logs
 .venv/
