@@ -344,7 +344,7 @@ function Write-GlobalRuleReceipt([string]$Path,$Receipt) {
 }
 
 function Test-GlobalRuleReceiptBinding {
-    param($Receipt,$Plan,[string]$RepoRoot,[string]$CodexUserRoot,[string]$ClaudeUserRoot,[string]$BackupRoot,[string]$ZCodeUserRoot='', [string]$AntigravityUserRoot='', [string]$WorkBuddyUserRoot='', [string]$DshUserRoot='')
+    param($Receipt,$Plan,[string]$RepoRoot,[string]$CodexUserRoot,[string]$ClaudeUserRoot,[string]$BackupRoot,[string]$ZCodeUserRoot='', [string]$AntigravityUserRoot='', [string]$WorkBuddyUserRoot='', [string]$DshUserRoot='', [switch]$ForPeerRollback)
     $findings=New-Object Collections.Generic.List[object]
     if($null-eq$Receipt-or(Get-GlobalRuleProperty $Receipt 'schema_version')-ne2-or[string](Get-GlobalRuleProperty $Receipt 'domain')-ne'global_rule_projection'){
         return [pscustomobject]@{pass=$false;findings=@((New-GlobalRuleFinding 'receipt_schema_invalid' '$' 'Only global rule projection receipt schema version 2 is supported.'))}
@@ -353,7 +353,7 @@ function Test-GlobalRuleReceiptBinding {
     $identity=Get-GlobalRulePlanIdentity $RepoRoot $CodexUserRoot $ClaudeUserRoot @(Get-GlobalRuleProperty $Plan 'actions') $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
     if(-not(Test-GlobalRulePathEqual ([string](Get-GlobalRuleProperty $Receipt 'workbuddy_user_root')) $WorkBuddyUserRoot)){$findings.Add((New-GlobalRuleFinding 'receipt_root_mismatch' '$.workbuddy_user_root' 'Receipt WorkBuddy root does not match the authorized root.'))|Out-Null}
     if(-not(Test-GlobalRulePathEqual ([string](Get-GlobalRuleProperty $Receipt 'dsh_user_root')) $DshUserRoot)){$findings.Add((New-GlobalRuleFinding 'receipt_root_mismatch' '$.dsh_user_root' 'Receipt DSH root does not match the authorized root.'))|Out-Null}
-    if([string](Get-GlobalRuleProperty (Get-GlobalRuleProperty $Receipt 'rollback') 'required_token')-cne$identity.rollback_token){$findings.Add((New-GlobalRuleFinding 'receipt_rollback_token_invalid' '$.rollback.required_token' 'Receipt rollback token is not operation-bound.'))|Out-Null}
+    if(-not$ForPeerRollback -and [string](Get-GlobalRuleProperty (Get-GlobalRuleProperty $Receipt 'rollback') 'required_token')-cne$identity.rollback_token){$findings.Add((New-GlobalRuleFinding 'receipt_rollback_token_invalid' '$.rollback.required_token' 'Receipt rollback token is not operation-bound.'))|Out-Null}
     foreach($pair in @(@('repo_root',$RepoRoot),@('codex_user_root',$CodexUserRoot),@('claude_user_root',$ClaudeUserRoot),@('zcode_user_root',$ZCodeUserRoot),@('antigravity_user_root',$AntigravityUserRoot))){if(-not(Test-GlobalRulePathEqual ([string](Get-GlobalRuleProperty $Receipt $pair[0])) $pair[1])){$findings.Add((New-GlobalRuleFinding 'receipt_root_mismatch' ('$.'+$pair[0]) 'Receipt roots do not match the authorized roots.'))|Out-Null}}
     $planActions=@(Get-GlobalRuleProperty $Plan 'actions');$receiptActions=@(Get-GlobalRuleProperty $Receipt 'actions')
     if($receiptActions.Count-ne$planActions.Count){$findings.Add((New-GlobalRuleFinding 'receipt_action_set_invalid' '$.actions' 'Receipt must contain exactly the plan actions.'))|Out-Null}
@@ -365,8 +365,12 @@ function Test-GlobalRuleReceiptBinding {
         foreach($field in @('source_hash','before_hash','operation')){if([string](Get-GlobalRuleProperty $item $field)-cne[string](Get-GlobalRuleProperty $action $field)){$findings.Add((New-GlobalRuleFinding 'receipt_action_binding_mismatch' '$.actions' ('Receipt {0} differs from the plan.'-f$field)))|Out-Null}}
         if([bool](Get-GlobalRuleProperty $item 'before_exists')-ne[bool](Get-GlobalRuleProperty $action 'before_exists')){$findings.Add((New-GlobalRuleFinding 'receipt_action_binding_mismatch' '$.actions' 'Receipt before_exists differs from the plan.'))|Out-Null}
         $status=[string](Get-GlobalRuleProperty $item 'status');$operation=[string](Get-GlobalRuleProperty $item 'operation')
-        if($status-notin@('pending','prepared','applied','unchanged','rolled_back')){$findings.Add((New-GlobalRuleFinding 'receipt_action_status_invalid' '$.actions' 'Receipt action status is invalid.'))|Out-Null}
+        if($status-notin@('pending','prepared','applied','unchanged','rolled_back','peer_excluded')){$findings.Add((New-GlobalRuleFinding 'receipt_action_status_invalid' '$.actions' 'Receipt action status is invalid.'))|Out-Null}
         if(($operation-eq'unchanged'-and$status-ne'unchanged')-or($operation-ne'unchanged'-and$status-eq'unchanged')){$findings.Add((New-GlobalRuleFinding 'receipt_action_status_invalid' '$.actions' 'Receipt action status does not match its operation.'))|Out-Null}
+        # peer_excluded marks a shared-host action a peer operation recorded for
+        # identity binding but never wrote; it must stay confined to actions
+        # outside WorkBuddy on receipts that declare the peer role.
+        if($status-eq'peer_excluded'-and([string](Get-GlobalRuleProperty $Receipt 'workbuddy_role')-ne'peer'-or$id-eq'workbuddy')){$findings.Add((New-GlobalRuleFinding 'receipt_action_status_invalid' '$.actions' 'Peer-excluded status is only valid for non-WorkBuddy actions of a peer receipt.'))|Out-Null}
         $backup=[string](Get-GlobalRuleProperty $item 'backup_path')
         $backupRequired=([bool](Get-GlobalRuleProperty $item 'before_exists')-and$status-in@('prepared','applied','rolled_back'))
         if($backupRequired-and[string]::IsNullOrWhiteSpace($backup)){$findings.Add((New-GlobalRuleFinding 'receipt_backup_missing' '$.actions' 'Prepared or completed update action requires its canonical backup.'))|Out-Null}
@@ -382,8 +386,40 @@ function Test-GlobalRuleReceiptBinding {
 
 function Invoke-GlobalRuleProjectionApply {
     param($Plan,[Parameter(Mandatory=$true)][string]$Token,[Parameter(Mandatory=$true)][string]$BackupRoot,[Parameter(Mandatory=$true)][string]$ReceiptPath,[Parameter(Mandatory=$true)][string]$RepoRoot,[Parameter(Mandatory=$true)][string]$CodexUserRoot,[Parameter(Mandatory=$true)][string]$ClaudeUserRoot,[switch]$Resume,[string]$ZCodeUserRoot='', [string]$AntigravityUserRoot='', [string]$WorkBuddyUserRoot='', [string]$DshUserRoot='')
-    $binding=Test-GlobalRulePlanBinding $Plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $ZCodeUserRoot $AntigravityUserRoot -AllowAppliedTargets:$Resume -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
-    if(-not$binding.pass){throw('Global rule projection plan is invalid or stale: {0}'-f(@($binding.findings.code)-join', '))}
+    # A peer plan is not canonical when re-resolved with the peer root: its
+    # captured primary snapshot is authenticated separately below. Validate its
+    # own target snapshot after authentication rather than applying the primary
+    # canonical action set to the peer target.
+    $isPeer=([string](Get-GlobalRuleProperty $Plan 'manifest_kind') -eq 'peer')
+    $binding=if($isPeer){
+        $primaryWorkBuddy=[object[]]@(Get-GlobalRuleProperty $Plan 'root_actions'|Where-Object {[string]$_.id -eq 'workbuddy'})
+        $base=Get-GlobalRulePlanIdentity $Plan.repo_root $Plan.codex_user_root $Plan.claude_user_root ([object[]]@(Get-GlobalRuleProperty $Plan 'root_actions')) $Plan.zcode_user_root $Plan.antigravity_user_root -WorkBuddyUserRoot $(if($primaryWorkBuddy.Count-eq1){[string]$primaryWorkBuddy[0].target_path|Split-Path -Parent}else{''}) -DshUserRoot $Plan.dsh_user_root
+        if($primaryWorkBuddy.Count -ne 1 -or [string]$Plan.applied_operation_id -ne $base.operation_id -or [string]$Plan.primary_plan_hash -ne $base.plan_hash){throw 'Global rule peer manifest identities are not canonical.'}
+        $localFindings=New-Object Collections.Generic.List[object]
+        $peerActions=@(Get-GlobalRuleProperty $Plan 'actions');$peerWorkbuddy=[object[]]@($peerActions|Where-Object {[string]$_.id -eq 'workbuddy'})
+        $canonicalWorkbuddy=Join-Path ([IO.Path]::GetFullPath([string]$Plan.workbuddy_user_root)) 'CODEBUDDY.md'
+        if(-not(Test-GlobalRulePathEqual ([string]$Plan.workbuddy_user_root) $WorkBuddyUserRoot)){$localFindings.Add((New-GlobalRuleFinding 'authorization_root_mismatch' '$.workbuddy_user_root' 'CLI WorkBuddy root must exactly match the peer plan root.'))|Out-Null}
+        $sourceWorkbuddy=[string](Join-Path ([IO.Path]::GetFullPath([string]$Plan.repo_root)) 'rules/global/workbuddy/CODEBUDDY.md')
+        $sourceEntries=@(Get-GlobalRuleSourceEntries $Plan.repo_root)
+        $canonicalSource=Get-GlobalRuleFileFacts $sourceWorkbuddy
+        if($peerActions.Count -ne @(Get-GlobalRuleProperty $Plan 'root_actions').Count -or $peerWorkbuddy.Count -ne 1 -or
+           -not(Test-GlobalRulePathEqual $peerWorkbuddy[0].target_path $canonicalWorkbuddy) -or
+           [string]$peerWorkbuddy[0].source_hash -ne $canonicalSource.hash){$localFindings.Add((New-GlobalRuleFinding 'plan_action_set_invalid' '$.actions' 'Peer plan must retain its own canonical action set.'))|Out-Null}
+        $identity=Get-GlobalRulePlanIdentity $Plan.repo_root $Plan.codex_user_root $Plan.claude_user_root $peerActions $Plan.zcode_user_root $Plan.antigravity_user_root -WorkBuddyUserRoot $Plan.workbuddy_user_root -DshUserRoot $Plan.dsh_user_root
+        if([string]$Plan.plan_hash -cne $identity.plan_hash -or [string]$Plan.operation_id -cne $identity.operation_id -or [string]$Plan.apply.required_token -cne $identity.apply_token){$localFindings.Add((New-GlobalRuleFinding 'plan_identity_invalid' '$' 'Peer plan identity or token is not canonical.'))|Out-Null}
+        try{Sync-GlobalRuleGeneratedFiles -RepoRoot $Plan.repo_root -Check}catch{$localFindings.Add((New-GlobalRuleFinding 'source_generation_drift' $Plan.repo_root $_.Exception.Message))|Out-Null}
+        foreach($action in $peerActions){
+            $source=@($sourceEntries|Where-Object {[string]$_.id -eq [string]$action.id})
+            if($source.Count-ne1){$localFindings.Add((New-GlobalRuleFinding 'source_hash_stale' ([string]$action.source_path) 'Peer source is not canonical.'))|Out-Null;continue}
+            $facts=Get-GlobalRuleFileFacts $source[0].source_path
+            if(-not$facts.exists-or$facts.hash-ne[string]$action.source_hash){$localFindings.Add((New-GlobalRuleFinding 'source_hash_stale' $source[0].source_path 'Global rule source changed after planning.'))|Out-Null}
+        }
+        if($peerWorkbuddy.Count -eq 1){$target=Get-GlobalRuleFileFacts $peerWorkbuddy[0].target_path;if($target.exists-ne[bool]$peerWorkbuddy[0].before_exists-or$target.hash-ne[string]$peerWorkbuddy[0].before_hash){$localFindings.Add((New-GlobalRuleFinding 'target_hash_stale' $peerWorkbuddy[0].target_path 'Global rule target changed after planning.'))|Out-Null}}
+        [pscustomobject]@{pass=($localFindings.Count-eq0);findings=@($localFindings.ToArray())}
+    }else{
+        Test-GlobalRulePlanBinding $Plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $ZCodeUserRoot $AntigravityUserRoot -AllowAppliedTargets:$Resume -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
+    }
+    if(-not$binding.pass){throw('Global rule projection plan is invalid or stale: {0}'-f((@($binding.findings.code)+@($binding.findings.path))-join', '))}
     if($Token-cne[string](Get-GlobalRuleProperty (Get-GlobalRuleProperty $Plan 'apply') 'required_token')){throw 'Global rule projection token does not match the plan.'}
     $receiptFile=[IO.Path]::GetFullPath($ReceiptPath);$exists=[IO.File]::Exists($receiptFile)
     if($exists-and-not$Resume){throw 'Global rule receipt already exists; use --resume only for an interrupted matching operation.'}
@@ -391,17 +427,28 @@ function Invoke-GlobalRuleProjectionApply {
     $backupBase=Join-Path ([IO.Path]::GetFullPath($BackupRoot)) ([string](Get-GlobalRuleProperty $Plan 'operation_id'))
     if($Resume){
         $receipt=[IO.File]::ReadAllText($receiptFile)|ConvertFrom-Json
-        $receiptBinding=Test-GlobalRuleReceiptBinding $receipt $Plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $BackupRoot $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
+        $receiptBinding=Test-GlobalRuleReceiptBinding $receipt $Plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $BackupRoot $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot -ForPeerRollback:$isPeer
         if(-not$receiptBinding.pass){throw('Global rule receipt is invalid: {0}'-f(@($receiptBinding.findings.code)-join', '))}
         if([string](Get-GlobalRuleProperty $receipt 'status')-notin@('in_progress','recovery_required')){throw 'Global rule receipt is not resumable.'}
         if(@($receipt.actions|Where-Object {$_.status-eq'rolled_back'}).Count-gt0){throw 'Global rule receipt contains rolled-back actions and is not resumable for apply.'}
     }else{
         [IO.Directory]::CreateDirectory($backupBase)|Out-Null
-        $receiptActions=foreach($action in @(Get-GlobalRuleProperty $Plan 'actions')){[pscustomobject][ordered]@{id=$action.id;source_path=$action.source_path;target_path=$action.target_path;source_hash=$action.source_hash;before_exists=[bool]$action.before_exists;before_hash=$action.before_hash;operation=$action.operation;status=$(if($action.operation-eq'unchanged'){'unchanged'}else{'pending'});backup_path=$null;backup_sha256=$null;backup_length=$null}}
+        $receiptActions=foreach($action in @(Get-GlobalRuleProperty $Plan 'actions')){[pscustomobject][ordered]@{id=$action.id;source_path=$action.source_path;target_path=$action.target_path;source_hash=$action.source_hash;before_exists=[bool]$action.before_exists;before_hash=$action.before_hash;operation=$action.operation;status=$(if($action.operation-eq'unchanged'){'unchanged'}elseif($isPeer-and[string]$action.id-ne'workbuddy'){'peer_excluded'}else{'pending'});backup_path=$null;backup_sha256=$null;backup_length=$null}}
         $identity=Get-GlobalRulePlanIdentity $RepoRoot $CodexUserRoot $ClaudeUserRoot @(Get-GlobalRuleProperty $Plan 'actions') $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
-        $receipt=[pscustomobject][ordered]@{schema_version=2;domain='global_rule_projection';operation_id=$Plan.operation_id;plan_hash=$Plan.plan_hash;status='in_progress';started_at=[datetimeoffset]::UtcNow.ToString('o');updated_at=$null;completed_at=$null;repo_root=[IO.Path]::GetFullPath($RepoRoot);codex_user_root=[IO.Path]::GetFullPath($CodexUserRoot);claude_user_root=[IO.Path]::GetFullPath($ClaudeUserRoot);zcode_user_root=$(if([string]::IsNullOrWhiteSpace($ZCodeUserRoot)){''}else{[IO.Path]::GetFullPath($ZCodeUserRoot)});antigravity_user_root=$(if([string]::IsNullOrWhiteSpace($AntigravityUserRoot)){''}else{[IO.Path]::GetFullPath($AntigravityUserRoot)});actions=@($receiptActions);writes=0;last_error=$null;rollback=[pscustomobject]@{required_token=$identity.rollback_token};truth_boundary='filesystem_apply_in_progress_not_host_loaded'}
-        $receipt | Add-Member -NotePropertyName workbuddy_user_root -NotePropertyValue $(if([string]::IsNullOrWhiteSpace($WorkBuddyUserRoot)){''}else{[IO.Path]::GetFullPath($WorkBuddyUserRoot)})
-        $receipt | Add-Member -NotePropertyName dsh_user_root -NotePropertyValue $(if([string]::IsNullOrWhiteSpace($DshUserRoot)){''}else{[IO.Path]::GetFullPath($DshUserRoot)})
+        if($isPeer){
+            $primaryWorkBuddy=[object[]]@(Get-GlobalRuleProperty $Plan 'root_actions'|Where-Object {[string]$_.id -eq 'workbuddy'})
+            $base=Get-GlobalRulePlanIdentity $Plan.repo_root $Plan.codex_user_root $Plan.claude_user_root ([object[]]@(Get-GlobalRuleProperty $Plan 'root_actions')) $Plan.zcode_user_root $Plan.antigravity_user_root -WorkBuddyUserRoot ([string]$primaryWorkBuddy[0].target_path|Split-Path -Parent) -DshUserRoot $Plan.dsh_user_root
+            if($primaryWorkBuddy.Count -ne 1 -or $base.operation_id -eq $identity.operation_id -or [string]$Plan.applied_operation_id -ne $base.operation_id -or [string]$Plan.primary_plan_hash -ne $base.plan_hash){throw 'Global rule peer manifest identities are not canonical.'}
+        }
+        $receiptWorkBuddyRoot=$(if([string]::IsNullOrWhiteSpace($WorkBuddyUserRoot)){''}else{[IO.Path]::GetFullPath($WorkBuddyUserRoot)})
+        $receiptDshRoot=$(if([string]::IsNullOrWhiteSpace($DshUserRoot)){''}else{[IO.Path]::GetFullPath($DshUserRoot)})
+        $receipt=[pscustomobject][ordered]@{schema_version=2;domain='global_rule_projection';operation_id=$Plan.operation_id;plan_hash=$Plan.plan_hash;status='in_progress';started_at=[datetimeoffset]::UtcNow.ToString('o');updated_at=$null;completed_at=$null;repo_root=[IO.Path]::GetFullPath($RepoRoot);codex_user_root=[IO.Path]::GetFullPath($CodexUserRoot);claude_user_root=[IO.Path]::GetFullPath($ClaudeUserRoot);zcode_user_root=$(if([string]::IsNullOrWhiteSpace($ZCodeUserRoot)){''}else{[IO.Path]::GetFullPath($ZCodeUserRoot)});antigravity_user_root=$(if([string]::IsNullOrWhiteSpace($AntigravityUserRoot)){''}else{[IO.Path]::GetFullPath($AntigravityUserRoot)});workbuddy_user_root=$receiptWorkBuddyRoot;dsh_user_root=$receiptDshRoot;actions=@($receiptActions);writes=0;last_error=$null;rollback=[pscustomobject]@{required_token=$identity.rollback_token};truth_boundary='filesystem_apply_in_progress_not_host_loaded'}
+        $receipt|Add-Member -NotePropertyName workbuddy_role -NotePropertyValue $(if($isPeer){'peer'}else{'primary'})
+        $receipt|Add-Member -NotePropertyName primary_operation_id -NotePropertyValue $(if($isPeer){$base.operation_id}else{$identity.operation_id})
+        $receipt|Add-Member -NotePropertyName root_actions -NotePropertyValue $(if($isPeer){[object[]]@(Get-GlobalRuleActionManifest @($Plan.root_actions))}else{@()})
+        $receipt|Add-Member -NotePropertyName peer_plan_hash -NotePropertyValue $(if($isPeer){[string]$Plan.plan_hash}else{$null})
+        $receipt|Add-Member -NotePropertyName peer_plan_operation_id -NotePropertyValue $(if($isPeer){[string]$Plan.operation_id}else{$null})
+        $receipt|Add-Member -NotePropertyName peer_replay -NotePropertyValue $(if($isPeer){$Plan|ConvertTo-Json -Depth 30 -Compress}else{$null})
         Write-GlobalRuleReceipt $receiptFile $receipt
     }
     foreach($field in @('updated_at','completed_at','last_error','truth_boundary')){if($null-eq$receipt.PSObject.Properties[$field]){$receipt|Add-Member -NotePropertyName $field -NotePropertyValue $null}}
@@ -409,6 +456,9 @@ function Invoke-GlobalRuleProjectionApply {
     $receipt.writes=@($receipt.actions|Where-Object {$_.status-eq'applied'}).Count
     try{
         foreach($action in @($receipt.actions)){
+            # A peer operation never writes the shared-host actions its plan
+            # carries for identity binding; the primary operation owns them.
+            if($action.status-eq'peer_excluded'){continue}
             if($action.status-in@('unchanged','applied')){
                 if((Get-GlobalRuleFileFacts $action.target_path).hash-ne[string]$action.source_hash){throw('Completed target drift blocks resume: {0}'-f$action.target_path)}
                 continue
@@ -448,23 +498,161 @@ function Test-GlobalRuleProjection {
     return [pscustomobject][ordered]@{pass=($findings.Count-eq0);findings=@($findings.ToArray());observations=@($source.observations);budget=@($source.budget);truth_boundary=$(if($findings.Count-eq0){'filesystem_projected_not_host_loaded'}else{'projection_not_verified'})}
 }
 
+function Get-GlobalRuleActionManifest([object[]]$Actions) {
+    return @($Actions|ForEach-Object {
+        [pscustomobject]@{id=$_.id;source_path=$_.source_path;target_path=$_.target_path;source_hash=$_.source_hash;before_exists=[bool]$_.before_exists;before_hash=$_.before_hash;operation=$_.operation}
+    })
+}
+
+function Get-GlobalRuleRollbackRecordedIdentity($Receipt) {
+    # A peer plan has its own root-bound identity, while its rollback receipt
+    # keeps the primary operation manifest. Authenticate both: the peer plan's
+    # current hash/token, and the manifest recorded when the peer was applied.
+    $all=New-Object Collections.Generic.List[object]
+    if($null-ne$Receipt.actions){foreach($a in @($Receipt.actions)){$all.Add($a)|Out-Null}}
+    $root=$Receipt.workbuddy_user_root
+    $receiptRole=[string]$Receipt.workbuddy_role
+    $peerRaw=$Receipt.peer_replay
+    $primaryOperation=[string](Get-GlobalRuleProperty $Receipt 'primary_operation_id')
+    if($null-eq$peerRaw){
+        return [pscustomobject]@{is_peer=$false;actions=(Get-GlobalRuleActionManifest $all);error=$null}
+    }
+    if($receiptRole -ne 'peer' -or [string]::IsNullOrWhiteSpace($primaryOperation)){
+        return [pscustomobject]@{is_peer=$false;actions=@();error='peer_root_mismatch'}
+    }
+    $peer=try{if($peerRaw -is [string]){$peerRaw|ConvertFrom-Json}elseif($peerRaw -is [System.Management.Automation.PSCustomObject]){$peerRaw}else{$null}}catch{$null}
+    $peerRoot=if($null-ne$peer){[string](Get-GlobalRuleProperty $peer 'resolved_peer_user_root')}else{''}
+    if([string]::IsNullOrWhiteSpace($peerRoot)){$peerRoot=if($null-ne$peer){[string](Get-GlobalRuleProperty $peer 'workbuddy_user_root')}else{''}}
+    if($null-eq$peer -or $peer -is [string] -or [string]::IsNullOrWhiteSpace($peerRoot)){
+        return [pscustomobject]@{is_peer=$true;actions=@();error='peer_root_mismatch'}
+    }
+    if([string](Get-GlobalRuleProperty $peer 'manifest_kind') -ne 'peer'){
+        return [pscustomobject]@{is_peer=$true;actions=@();error='peer_manifest_mismatch'}
+    }
+    # The receipt root and the replayed plan root were minted by the same apply
+    # invocation; a mismatch means the receipt was edited after it was written.
+    if(-not(Test-GlobalRulePathEqual ([string]$root) $peerRoot)){
+        return [pscustomobject]@{is_peer=$true;actions=@();error='peer_root_mismatch'}
+    }
+    try{
+        $peerSourceActions=[object[]]@($peer.actions)
+        $peerActions=@(Get-GlobalRuleActionManifest $peerSourceActions)
+        $peerOperation=[string](Get-GlobalRuleProperty $peer 'operation_id')
+        $peerStoredHash=[string](Get-GlobalRuleProperty $peer 'plan_hash')
+        $peerStoredToken=[string](Get-GlobalRuleProperty (Get-GlobalRuleProperty $peer 'apply') 'required_token')
+        $snapshot=[object[]]@(Get-GlobalRuleProperty $peer 'root_actions')
+        $workbuddy=[object[]]@($peerActions|Where-Object {[string]$_.id -eq 'workbuddy'})
+        $primary=[object[]]@($snapshot|Where-Object {[string]$_.id -eq 'workbuddy'})
+        $receiptPeer=[object[]]@($all|Where-Object {[string]$_.id -eq 'workbuddy'})
+        if($snapshot.Count -eq 0 -or $workbuddy.Count -ne 1 -or $primary.Count -ne 1 -or $receiptPeer.Count -ne 1){return [pscustomobject]@{is_peer=$true;actions=@();error='root_snapshot_action_set_invalid'}}
+        # Recompute against the roots recorded by the peer plan itself. The
+        # receipt root is authenticated separately, so it cannot turn a
+        # correct plan into a missing-host canonical set.
+        $canonicalPeer=[object[]]@(Get-GlobalRuleProjectionEntries $peer.repo_root $peer.codex_user_root $peer.claude_user_root $peer.zcode_user_root $peer.antigravity_user_root -WorkBuddyUserRoot $peerRoot -DshUserRoot $peer.dsh_user_root)
+        if($peerActions.Count -ne $canonicalPeer.Count -or $canonicalPeer.Count -eq 0){return [pscustomobject]@{is_peer=$true;actions=@();error='peer_plan_action_set_invalid'}}
+        $peerIdentity=Get-GlobalRulePlanIdentity $peer.repo_root $peer.codex_user_root $peer.claude_user_root $peerActions $peer.zcode_user_root $peer.antigravity_user_root -WorkBuddyUserRoot $peerRoot -DshUserRoot $peer.dsh_user_root
+        if($peerStoredHash -ne $peerIdentity.plan_hash -or $peerOperation -ne $peerIdentity.operation_id -or $peerStoredToken -notin @($peerIdentity.apply_token,$peerIdentity.rollback_token)){return [pscustomobject]@{is_peer=$true;actions=@();error='peer_plan_identity_invalid'}}
+        $snapshot=[object[]](Get-GlobalRuleProperty $peer 'root_actions')
+        $workbuddy=[object[]]@($peerActions|Where-Object {[string]$_.id -eq 'workbuddy'})
+        $primary=[object[]]@($snapshot|Where-Object {[string]$_.id -eq 'workbuddy'})
+        $receiptPeer=[object[]]@($all|Where-Object {[string]$_.id -eq 'workbuddy'})
+        if($snapshot.Count -ne $canonicalPeer.Count -or $workbuddy.Count -ne 1 -or $primary.Count -ne 1 -or $receiptPeer.Count -ne 1){
+            return [pscustomobject]@{is_peer=$true;actions=@();error='root_snapshot_action_set_invalid'}
+        }
+        foreach($pair in @(@($peerActions,$canonicalPeer,'peer_action_binding_mismatch'),@($snapshot,$canonicalPeer,'peer_root_snapshot_binding_mismatch'))){
+            $recordedSet=[object[]]$pair[0];$canonicalSet=[object[]]$pair[1];$errorCode=$pair[2]
+            if($recordedSet.Count -ne $canonicalSet.Count){return [pscustomobject]@{is_peer=$true;actions=@();error=$errorCode}}
+            foreach($item in $recordedSet){
+                $match=[object[]]@($canonicalSet|Where-Object {[string]$_.id -eq [string]$item.id})
+                if($match.Count -ne 1-or -not(Test-GlobalRulePathEqual $item.source_path $match[0].source_path)){return [pscustomobject]@{is_peer=$true;actions=@();error=$errorCode}}
+            }
+        }
+        foreach($action in $snapshot){
+            $canonical=@($canonicalPeer|Where-Object {[string]$_.id -eq [string]$action.id})
+            if([string]$action.id -ne 'workbuddy' -and -not(Test-GlobalRulePathEqual $action.target_path $canonical[0].target_path)){return [pscustomobject]@{is_peer=$true;actions=@();error='peer_snapshot_target_binding_mismatch'}}
+        }
+        # The peer's own action set cannot supply the primary WorkBuddy target:
+        # Get-GlobalRuleProjectionEntries always overwrites that host's target
+        # with the selected root. The captured primary snapshot is therefore the
+        # only source for that binding, and it must name a distinct target.
+        if($primary[0].operation -notin @('unchanged','create','update') -or
+           (Test-GlobalRulePathEqual $primary[0].target_path $workbuddy[0].target_path)){
+            return [pscustomobject]@{is_peer=$true;actions=@();error='peer_primary_binding_invalid'}
+        }
+        $primaryRoot=[IO.Path]::GetDirectoryName([string]$primary[0].target_path)
+        $primaryIdentity=Get-GlobalRulePlanIdentity $peer.repo_root $peer.codex_user_root $peer.claude_user_root $snapshot $peer.zcode_user_root $peer.antigravity_user_root -WorkBuddyUserRoot $primaryRoot -DshUserRoot $peer.dsh_user_root
+        if([string](Get-GlobalRuleProperty $peer 'primary_plan_hash') -ne $primaryIdentity.plan_hash){
+            return [pscustomobject]@{is_peer=$true;actions=@();error='peer_primary_identity_invalid'}
+        }
+        if(-not(Test-GlobalRulePathEqual $receiptPeer[0].target_path $workbuddy[0].target_path) -or $receiptPeer[0].source_hash -ne $workbuddy[0].source_hash -or
+           $receiptPeer[0].before_hash -ne $workbuddy[0].before_hash -or $receiptPeer[0].operation -ne $workbuddy[0].operation){
+            return [pscustomobject]@{is_peer=$true;actions=@();error='peer_receipt_binding_mismatch'}
+        }
+        return [pscustomobject]@{is_peer=$true;actions=$snapshot;peer_actions=$peerActions;identity=$primaryIdentity;peer_identity=$peerIdentity;error=$null}
+    }catch{return [pscustomobject]@{is_peer=$true;actions=@();error=$_.Exception.Message}}
+}
+
+function Assert-GlobalRuleReceiptRoots($Receipt,[string]$RepoRoot,[string]$CodexUserRoot,[string]$ClaudeUserRoot,[string]$ZCodeUserRoot='', [string]$AntigravityUserRoot='', [string]$DshUserRoot='') {
+    foreach($pair in @(@('repo_root',$RepoRoot),@('codex_user_root',$CodexUserRoot),@('claude_user_root',$ClaudeUserRoot),@('zcode_user_root',$ZCodeUserRoot),@('antigravity_user_root',$AntigravityUserRoot),@('dsh_user_root',$DshUserRoot))){
+        $recorded=[string](Get-GlobalRuleProperty $Receipt $pair[0])
+        $authorized=$(if([string]::IsNullOrWhiteSpace([string]$pair[1])){''}else{[IO.Path]::GetFullPath([string]$pair[1])})
+        if(-not(Test-GlobalRulePathEqual $recorded $authorized)){throw('Global rule receipt root is not bound to the rollback invocation: {0}={1}'-f$pair[0],$recorded)}
+    }
+}
+
 function Invoke-GlobalRuleProjectionRollback {
     param([Parameter(Mandatory=$true)][string]$ReceiptPath,[Parameter(Mandatory=$true)][string]$Token,[Parameter(Mandatory=$true)][string]$RepoRoot,[Parameter(Mandatory=$true)][string]$CodexUserRoot,[Parameter(Mandatory=$true)][string]$ClaudeUserRoot,[Parameter(Mandatory=$true)][string]$BackupRoot,[string]$ZCodeUserRoot='', [string]$AntigravityUserRoot='', [string]$WorkBuddyUserRoot='', [string]$DshUserRoot='')
     $receiptFile=[IO.Path]::GetFullPath($ReceiptPath);if(-not[IO.File]::Exists($receiptFile)){throw 'Global rule receipt does not exist.'}
     $receipt=[IO.File]::ReadAllText($receiptFile)|ConvertFrom-Json
     if((Get-GlobalRuleProperty $receipt 'command')-eq'global-rules-apply'){$receipt=Get-GlobalRuleProperty $receipt 'receipt'}
     if((Get-GlobalRuleProperty $receipt 'schema_version')-ne2-or[string](Get-GlobalRuleProperty $receipt 'domain')-ne'global_rule_projection'){throw 'Only global rule projection receipt schema version 2 is supported; schema v1 receipts cannot be rolled back.'}
-    $plan=[pscustomobject]@{schema_version=2;domain='global_rule_projection';operation_id=$receipt.operation_id;plan_hash=$receipt.plan_hash;repo_root=$receipt.repo_root;codex_user_root=$receipt.codex_user_root;claude_user_root=$receipt.claude_user_root;zcode_user_root=$receipt.zcode_user_root;antigravity_user_root=$receipt.antigravity_user_root;actions=@($receipt.actions|ForEach-Object{[pscustomobject]@{id=$_.id;source_path=$_.source_path;target_path=$_.target_path;source_hash=$_.source_hash;before_exists=[bool]$_.before_exists;before_hash=$_.before_hash;operation=$_.operation}});apply=[pscustomobject]@{required_token=$null}}
-    $plan | Add-Member -NotePropertyName workbuddy_user_root -NotePropertyValue ([string](Get-GlobalRuleProperty $receipt 'workbuddy_user_root'))
-    $plan | Add-Member -NotePropertyName dsh_user_root -NotePropertyValue ([string](Get-GlobalRuleProperty $receipt 'dsh_user_root'))
-    $identity=Get-GlobalRulePlanIdentity $RepoRoot $CodexUserRoot $ClaudeUserRoot $plan.actions $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot;$plan.apply.required_token=$identity.apply_token
-    $planBinding=Test-GlobalRulePlanBinding $plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $ZCodeUserRoot $AntigravityUserRoot -AllowAppliedTargets -ForRollback -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
-    if(-not$planBinding.pass-or$plan.plan_hash-cne$identity.plan_hash-or$plan.operation_id-cne$identity.operation_id){throw('Global rule receipt canonical binding is invalid: {0}'-f(@($planBinding.findings.code)-join', '))}
-    $receiptBinding=Test-GlobalRuleReceiptBinding $receipt $plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $BackupRoot $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $WorkBuddyUserRoot -DshUserRoot $DshUserRoot
+    $recorded=Get-GlobalRuleRollbackRecordedIdentity $receipt
+    if(-not[string]::IsNullOrWhiteSpace([string]$recorded.error)){throw('Global rule peer receipt identity is invalid: {0}'-f$recorded.error)}
+    $planHash=[string](Get-GlobalRuleProperty $receipt 'plan_hash');$operationId=[string](Get-GlobalRuleProperty $receipt 'operation_id')
+    # A peer receipt is authenticated against its own recorded root by
+    # Get-GlobalRuleRollbackRecordedIdentity. A primary root supplied by the
+    # operator must not redirect that rollback to another WorkBuddy edition.
+    $authorizedWorkBuddyRoot=if($recorded.is_peer){
+        $recordedPeer=[string](Get-GlobalRuleProperty $receipt 'workbuddy_user_root')
+        if(-not[string]::IsNullOrWhiteSpace($WorkBuddyUserRoot) -and -not(Test-GlobalRulePathEqual $WorkBuddyUserRoot $recordedPeer)){throw 'Global rule peer receipt root does not match the supplied WorkBuddy root.'}
+        $recordedPeer
+    }else{$WorkBuddyUserRoot}
+    Assert-GlobalRuleReceiptRoots $receipt $RepoRoot $CodexUserRoot $ClaudeUserRoot $ZCodeUserRoot $AntigravityUserRoot $DshUserRoot
+    $identity=if($recorded.is_peer){$recorded.identity}else{Get-GlobalRulePlanIdentity $RepoRoot $CodexUserRoot $ClaudeUserRoot $recorded.actions $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $authorizedWorkBuddyRoot -DshUserRoot $DshUserRoot}
+    $peerIdentity=$recorded.peer_identity
+    if(-not$recorded.is_peer -and ($identity.plan_hash-cne$planHash-or$identity.operation_id-cne$operationId)){throw 'Global rule receipt canonical binding is invalid: receipt identity is not the recorded operation.'}
+    if($recorded.is_peer){
+        $peerReplay=$receipt.peer_replay|ConvertFrom-Json
+        $receiptRole=[string](Get-GlobalRuleProperty $receipt 'workbuddy_role')
+        $receiptPrimaryOp=[string](Get-GlobalRuleProperty $receipt 'primary_operation_id')
+        $receiptPeerOp=[string](Get-GlobalRuleProperty $receipt 'peer_plan_operation_id')
+        $receiptToken=[string](Get-GlobalRuleProperty (Get-GlobalRuleProperty $receipt 'rollback') 'required_token')
+        if($receiptRole -ne 'peer' -or [string]::IsNullOrWhiteSpace($receiptPrimaryOp) -or
+           $peerIdentity.operation_id -cne $receiptPeerOp -or
+           $receiptToken -ne $peerIdentity.rollback_token){
+            throw 'Global rule peer receipt canonical binding is invalid.'
+        }
+        $plan=[pscustomobject]@{schema_version=2;domain='global_rule_projection';operation_id=$operationId;plan_hash=$planHash;repo_root=$RepoRoot;codex_user_root=$CodexUserRoot;claude_user_root=$ClaudeUserRoot;zcode_user_root=$ZCodeUserRoot;antigravity_user_root=$AntigravityUserRoot;workbuddy_user_root=$authorizedWorkBuddyRoot;dsh_user_root=$DshUserRoot;actions=$recorded.actions;apply=[pscustomobject]@{required_token=$peerIdentity.apply_token}}
+        $receiptBinding=Test-GlobalRuleReceiptBinding $receipt $peerReplay $RepoRoot $CodexUserRoot $ClaudeUserRoot $BackupRoot $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $authorizedWorkBuddyRoot -DshUserRoot $DshUserRoot -ForPeerRollback
+    }else{
+        $plan=[pscustomobject]@{schema_version=2;domain='global_rule_projection';operation_id=$operationId;plan_hash=$planHash;repo_root=$RepoRoot;codex_user_root=$CodexUserRoot;claude_user_root=$ClaudeUserRoot;zcode_user_root=$ZCodeUserRoot;antigravity_user_root=$AntigravityUserRoot;workbuddy_user_root=$authorizedWorkBuddyRoot;dsh_user_root=$DshUserRoot;actions=$recorded.actions;apply=[pscustomobject]@{required_token=$identity.apply_token}}
+        $planBinding=Test-GlobalRulePlanBinding $plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $ZCodeUserRoot $AntigravityUserRoot -AllowAppliedTargets -ForRollback -WorkBuddyUserRoot $authorizedWorkBuddyRoot -DshUserRoot $DshUserRoot
+        if(-not$planBinding.pass){throw('Global rule receipt canonical binding is invalid: {0}'-f(@($planBinding.findings.code)-join', '))}
+    }
+    if(-not$recorded.is_peer){
+        $receiptBinding=Test-GlobalRuleReceiptBinding $receipt $plan $RepoRoot $CodexUserRoot $ClaudeUserRoot $BackupRoot $ZCodeUserRoot $AntigravityUserRoot -WorkBuddyUserRoot $authorizedWorkBuddyRoot -DshUserRoot $DshUserRoot
+    }
     if(-not$receiptBinding.pass){throw('Global rule receipt is invalid: {0}'-f(@($receiptBinding.findings.code)-join', '))}
-    if($Token-cne[string]$receipt.rollback.required_token-or$Token-cne$identity.rollback_token){throw 'Global rule rollback token is invalid.'}
+    $expectedRollbackToken=if($recorded.is_peer){$peerIdentity.rollback_token}else{$identity.rollback_token}
+    if($Token-cne[string]$receipt.rollback.required_token-or$Token-cne$expectedRollbackToken){throw 'Global rule rollback token is invalid.'}
     if([string]$receipt.status-notin@('applied','in_progress','recovery_required','rollback_in_progress','rolled_back')){throw 'Global rule receipt is not rollback eligible.'}
-    foreach($action in @($receipt.actions|Where-Object {$_.operation -ne 'unchanged'})){
+    # The receipt's own actions, not the authenticated root snapshot, define
+    # which targets this operation may restore. Peer rollback cannot touch the
+    # primary or another host merely because the operation included them.
+    # The record's own action set is the rollback write set. It cannot be
+    # widened by the primary snapshot merely because that operation was bound.
+    $rollbackActions=[object[]]@(Get-GlobalRuleProperty $receipt 'actions'|Where-Object {$_.operation -ne 'unchanged' -and $_.status -ne 'peer_excluded'})
+    foreach($action in $rollbackActions){
         $target=Get-GlobalRuleFileFacts $action.target_path;$alreadyBefore=($target.exists-eq[bool]$action.before_exists-and$target.hash-eq[string]$action.before_hash)
         if($action.status-eq'pending'){
             if(-not$alreadyBefore){throw('Pending target drift blocks rollback: {0}'-f$action.target_path)}
@@ -480,7 +668,7 @@ function Invoke-GlobalRuleProjectionRollback {
         if(-not$alreadyBefore-and-not$isDesired){throw('Global rule target drift blocks rollback: {0}'-f$action.target_path)}
     }
     $receipt.status='rollback_in_progress';Write-GlobalRuleReceipt $receiptFile $receipt
-    $writes=0;$reverse=@($receipt.actions|Where-Object {$_.operation -ne 'unchanged' -and $_.status -ne 'pending'});[array]::Reverse($reverse)
+    $writes=0;$reverse=@($rollbackActions|Where-Object {$_.status -ne 'pending'});[array]::Reverse($reverse)
     foreach($action in $reverse){
         $target=Get-GlobalRuleFileFacts $action.target_path
         if($target.exists-eq[bool]$action.before_exists-and$target.hash-eq[string]$action.before_hash){$action.status='rolled_back';continue}

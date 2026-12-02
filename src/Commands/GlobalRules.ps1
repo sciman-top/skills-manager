@@ -16,8 +16,11 @@
     # explicit environment or CLI selection: an operator who names one root is
     # addressing that root, and the fix for the silent-gap case must not turn
     # into an unrequested second write.
+    # Explicit CLI roots are resolved below, after option parsing, so they can
+    # suppress discovery as well as environment selection.
+    $workbuddyPeerDiscoveryEnabled = -not$workbuddyFromEnv
     $workbuddyPeerRoot = ''
-    if(-not$workbuddyFromEnv){
+    if($workbuddyPeerDiscoveryEnabled){
         $peerCandidates = @((Join-Path $userProfile '.workbuddy-ai'), (Join-Path $userProfile '.workbuddy'), (Join-Path $userProfile '.codebuddy')) |
             Where-Object { -not (Test-GlobalRulePathEqual ([IO.Path]::GetFullPath($_)) ([IO.Path]::GetFullPath([string]$workbuddyDefaultRoot))) }
         foreach($peer in $peerCandidates){
@@ -65,7 +68,7 @@
         $token=[string]$Tokens[$i]
         if($token-eq'--json'){$result.json=$true;continue}
         if($token-eq'--resume'){$result.resume=$true;continue}
-        if($token-notin@('--repo-root','--codex-user-root','--claude-user-root','--zcode-user-root','--antigravity-user-root','--workbuddy-user-root','--dsh-user-root','--plan','--receipt','--token','--out')){throw('Unknown global-rules-{0} option: {1}'-f$Mode,$token)}
+        if($token-notin@('--repo-root','--codex-user-root','--claude-user-root','--zcode-user-root','--antigravity-user-root','--workbuddy-user-root','--workbuddy-peer-user-root','--dsh-user-root','--plan','--receipt','--token','--out')){throw('Unknown global-rules-{0} option: {1}'-f$Mode,$token)}
         if($i+1-ge@($Tokens).Count){throw('{0} requires a value.'-f$token)};$i++;$value=[string]$Tokens[$i]
         switch($token){
             '--repo-root'{$result.repo_root=$value}
@@ -73,7 +76,8 @@
             '--claude-user-root'{$result.claude_user_root=$value;$result.claude_user_root_source='cli'}
             '--zcode-user-root'{$result.zcode_user_root=$value;$result.zcode_user_root_source='cli'}
             '--antigravity-user-root'{$result.antigravity_user_root=$value;$result.antigravity_user_root_source='cli'}
-            '--workbuddy-user-root'{$result.workbuddy_user_root=$value;$result.workbuddy_user_root_source='cli'}
+            '--workbuddy-user-root'{$result.workbuddy_user_root=$value;$result.workbuddy_user_root_source='cli';$result.workbuddy_peer_user_root='';$result.workbuddy_peer_user_root_source='not_present'}
+            '--workbuddy-peer-user-root'{$result.workbuddy_peer_user_root=$value;$result.workbuddy_peer_user_root_source='cli'}
             '--dsh-user-root'{$result.dsh_user_root=$value;$result.dsh_user_root_source='cli'}
             '--plan'{$result.plan=$value}
             '--receipt'{$result.receipt=$value}
@@ -81,11 +85,40 @@
             '--out'{$result.out_path=$value}
         }
     }
+    if($result.workbuddy_peer_user_root_source -eq 'cli' -and
+       [string]::IsNullOrWhiteSpace([string]$result.workbuddy_user_root)){
+        throw '--workbuddy-peer-user-root requires an explicit WorkBuddy primary root.'
+    }
+    if($result.workbuddy_peer_user_root_source -eq 'cli' -and
+       (Test-GlobalRulePathEqual ([IO.Path]::GetFullPath([string]$result.workbuddy_peer_user_root)) ([IO.Path]::GetFullPath([string]$result.workbuddy_user_root)))){
+        throw 'WorkBuddy peer root must differ from its primary root.'
+    }
     if($Mode-ne'apply'-and$result.resume){throw('--resume is only valid for global-rules-apply.')}
     if($Mode-eq'plan'-and[string]::IsNullOrWhiteSpace($result.out_path)){throw 'global-rules-plan requires --out.'}
     if($Mode-eq'apply'-and(@($result.plan,$result.token,$result.out_path)|Where-Object{[string]::IsNullOrWhiteSpace([string]$_)}).Count-gt0){throw 'global-rules-apply requires --plan, --token, and --out.'}
     if($Mode-eq'rollback'-and(@($result.receipt,$result.token)|Where-Object{[string]::IsNullOrWhiteSpace([string]$_)}).Count-gt0){throw 'global-rules-rollback requires --receipt and --token.'}
     return [pscustomobject]$result
+}
+
+function Repair-GlobalRuleApplyTokens([string]$Filter, [object[]]$Tokens) {
+    # `-Plan`/`--plan` binds to the top-level script switch before dispatch, so
+    # the plan option token never reaches $args while its path arrives as a
+    # stray positional between other option values. Re-inject the option right
+    # before that stray: apply's grammar is strict `--flag value` pairs, so the
+    # first non-flag token outside a value slot is the displaced plan path. A
+    # filter-provided plan lands first and reproduces the old front prepend.
+    $merged=New-Object System.Collections.Generic.List[string]
+    if(-not[string]::IsNullOrWhiteSpace($Filter)){$merged.Add($Filter)|Out-Null}
+    foreach($t in @($Tokens)){if($null-ne$t){$merged.Add([string]$t)|Out-Null}}
+    $knownFlags=@('--json','--resume')
+    $repaired=New-Object System.Collections.Generic.List[string]
+    $injected=$false;$expectValue=$false
+    foreach($t in $merged){
+        if(-not$injected -and -not$expectValue -and -not$t.StartsWith('--')){$repaired.Add('--plan')|Out-Null;$injected=$true}
+        $repaired.Add($t)|Out-Null
+        if($expectValue){$expectValue=$false}elseif($knownFlags-notcontains$t){$expectValue=$true}
+    }
+    return ,($repaired.ToArray())
 }
 
 function Resolve-GlobalRuleControlPath([string]$Path,[string]$RepoRoot,[switch]$MustExist) {
@@ -128,6 +161,16 @@ function Resolve-OptionalWorkBuddyGlobalRuleRoot($Options) {
     return ''
 }
 
+function Resolve-OptionalWorkBuddyPeerGlobalRuleRoot($Options) {
+    $candidate = [string]$Options.workbuddy_peer_user_root
+    if ([string]::IsNullOrWhiteSpace($candidate)) { return '' }
+    if (Test-Path -LiteralPath $candidate -PathType Container) { return [IO.Path]::GetFullPath($candidate) }
+    if ($Options.workbuddy_peer_user_root_source -eq 'cli') {
+        throw "WorkBuddy peer user root does not exist or is not a directory: $candidate"
+    }
+    return ''
+}
+
 function Resolve-OptionalDshGlobalRuleRoot($Options) {
     $candidate = [string]$Options.dsh_user_root
     if ([string]::IsNullOrWhiteSpace($candidate)) { return '' }
@@ -156,7 +199,7 @@ function Get-GlobalRuleRootEnvelope($Options) {
         # A second WorkBuddy edition needs its own projection pass: the engine
         # keys every action, backup and token on the host id, so two targets for
         # one id cannot ride the same plan.
-        workbuddy_peer_user_root=$(if([string]::IsNullOrWhiteSpace([string]$Options.workbuddy_peer_user_root)){''}else{[IO.Path]::GetFullPath([string]$Options.workbuddy_peer_user_root)})
+        workbuddy_peer_user_root=(Resolve-OptionalWorkBuddyPeerGlobalRuleRoot $Options)
         workbuddy_peer_user_root_source=$Options.workbuddy_peer_user_root_source
         dsh_user_root=(Resolve-OptionalDshGlobalRuleRoot $Options)
         dsh_user_root_source=$Options.dsh_user_root_source
@@ -197,6 +240,10 @@ function Invoke-GlobalRuleCommand([ValidateSet('check','plan','apply','rollback'
             $peerPlan=$null
             if(-not[string]::IsNullOrWhiteSpace($workbuddyPeerRoot)){
                 $peerPlan=New-GlobalRuleProjectionPlan $options.repo_root $options.codex_user_root $options.claude_user_root $zcodeRoot $antigravityRoot -WorkBuddyUserRoot $workbuddyPeerRoot -DshUserRoot $dshRoot
+                $peerPlan|Add-Member -NotePropertyName manifest_kind -NotePropertyValue 'peer'
+                $peerPlan|Add-Member -NotePropertyName applied_operation_id -NotePropertyValue $plan.operation_id
+                $peerPlan|Add-Member -NotePropertyName primary_plan_hash -NotePropertyValue $plan.plan_hash
+                $peerPlan|Add-Member -NotePropertyName root_actions -NotePropertyValue ([object[]]@(Get-GlobalRuleActionManifest @($plan.actions)))
             }
             $envelope=[pscustomobject][ordered]@{schema_version=2;command='global-rules-plan';pass=$true;exit_code=0;roots=$roots;plan=$plan;peer_plan=$peerPlan;writes=1;host_writes=0;provider_calls=0;native_mutations=0}
             Write-Utf8FileAtomic -Path $out -Content ($envelope|ConvertTo-Json -Depth 30 -Compress);$exit=0
@@ -207,15 +254,31 @@ function Invoke-GlobalRuleCommand([ValidateSet('check','plan','apply','rollback'
             $document=[IO.File]::ReadAllText($planPath)|ConvertFrom-Json;$plan=if($document.command-eq'global-rules-plan'){$document.plan}else{$document}
             $peerPlan=if($document.command-eq'global-rules-plan'){$document.peer_plan}else{$null}
             $backupRoot=Join-Path ([IO.Path]::GetFullPath($options.repo_root)) 'reports\global-rule-projection\backups'
-            $receipt=Invoke-GlobalRuleProjectionApply -Plan $plan -Token $options.token -BackupRoot $backupRoot -ReceiptPath $out -RepoRoot $options.repo_root -CodexUserRoot $options.codex_user_root -ClaudeUserRoot $options.claude_user_root -Resume:$options.resume -ZCodeUserRoot $zcodeRoot -AntigravityUserRoot $antigravityRoot -WorkBuddyUserRoot $workbuddyRoot -DshUserRoot $dshRoot
-            # The peer landing is a separate, explicitly named artifact: it needs
-            # its own receipt, so a failure there cannot mark the first receipt
-            # applied for a root it never wrote.
+            # The plan document is the exact preview, including its peer-edition
+            # target. Apply must not substitute a later-discovered default root
+            # that was not part of the preview.
+            # A peer landing gets a complete plan-specific receipt. The peer
+            # plan's snapshot authenticates the primary binding while its plan
+            # actions name the peer target, allowing a peer-only rollback.
+            $primaryApplyBinding=Test-GlobalRulePlanBinding $plan $plan.repo_root $plan.codex_user_root $plan.claude_user_root -ZCodeUserRoot $plan.zcode_user_root -AntigravityUserRoot $plan.antigravity_user_root -WorkBuddyUserRoot $plan.workbuddy_user_root -DshUserRoot $plan.dsh_user_root
+            if(-not$primaryApplyBinding.pass){throw('Global rule plan preview roots are not canonical: {0}'-f(@($primaryApplyBinding.findings.code)-join', '))}
             $peerReceipt=$null
-            if($null-ne$peerPlan -and -not[string]::IsNullOrWhiteSpace($workbuddyPeerRoot)){
+            $peerReceiptPath=$null
+            if($null-ne$peerPlan){
+                # Apply the peer plan with the roots serialized in that plan,
+                # not the CLI primary. Both were canonical at planning time; the
+                # peer plan, however, names its own WorkBuddy target.
                 $peerReceiptPath=[IO.Path]::Combine([IO.Path]::GetDirectoryName($out),([IO.Path]::GetFileNameWithoutExtension($out)+'-workbuddy-peer.json'))
-                $peerReceipt=Invoke-GlobalRuleProjectionApply -Plan $peerPlan -Token $peerPlan.apply.required_token -BackupRoot $backupRoot -ReceiptPath $peerReceiptPath -RepoRoot $options.repo_root -CodexUserRoot $options.codex_user_root -ClaudeUserRoot $options.claude_user_root -ZCodeUserRoot $zcodeRoot -AntigravityUserRoot $antigravityRoot -WorkBuddyUserRoot $workbuddyPeerRoot -DshUserRoot $dshRoot
+                $peerApplyBinding=Test-GlobalRulePlanBinding $peerPlan $peerPlan.repo_root $peerPlan.codex_user_root $peerPlan.claude_user_root -ZCodeUserRoot $peerPlan.zcode_user_root -AntigravityUserRoot $peerPlan.antigravity_user_root -WorkBuddyUserRoot $peerPlan.workbuddy_user_root -DshUserRoot $peerPlan.dsh_user_root
+                if(-not$peerApplyBinding.pass){throw('Global rule peer plan preview roots are not canonical: {0}'-f(@($peerApplyBinding.findings.code)-join', '))}
+                # The plan document authenticates the primary WorkBuddy binding;
+                # its peer plan supplies the independently named peer action.
+                $peerReceipt=Invoke-GlobalRuleProjectionApply -Plan $peerPlan -Token $peerPlan.apply.required_token -BackupRoot $backupRoot -ReceiptPath $peerReceiptPath -RepoRoot $peerPlan.repo_root -CodexUserRoot $peerPlan.codex_user_root -ClaudeUserRoot $peerPlan.claude_user_root -ZCodeUserRoot $peerPlan.zcode_user_root -AntigravityUserRoot $peerPlan.antigravity_user_root -WorkBuddyUserRoot $peerPlan.workbuddy_user_root -DshUserRoot $peerPlan.dsh_user_root
             }
+            # The plan is the exact preview of both roots. Applying the primary
+            # with today's CLI defaults would repeat the command's default-root
+            # discovery and could replace a previewed peer instead of landing it.
+            $receipt=Invoke-GlobalRuleProjectionApply -Plan $plan -Token $options.token -BackupRoot $backupRoot -ReceiptPath $out -RepoRoot $options.repo_root -CodexUserRoot $options.codex_user_root -ClaudeUserRoot $options.claude_user_root -Resume:$options.resume -ZCodeUserRoot $zcodeRoot -AntigravityUserRoot $antigravityRoot -WorkBuddyUserRoot $workbuddyRoot -DshUserRoot $dshRoot
             $envelope=[pscustomobject][ordered]@{schema_version=2;command='global-rules-apply';pass=$true;exit_code=0;roots=$roots;receipt=$receipt;peer_receipt=$peerReceipt;provider_calls=0;native_mutations=0};$exit=0
         }
         'rollback'{

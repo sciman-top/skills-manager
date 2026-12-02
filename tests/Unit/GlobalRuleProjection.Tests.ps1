@@ -174,6 +174,102 @@ Describe 'Global rule source contract' {
         Test-Path -LiteralPath $target | Should -BeFalse
     }
 
+    It 'rolls back a WorkBuddy peer receipt using its recorded peer root' {
+        $peer = Join-Path $TestDrive 'workbuddy-peer'
+        $primary = Join-Path $TestDrive 'workbuddy-primary'
+        New-Item -ItemType Directory -Path $peer -Force | Out-Null
+        New-Item -ItemType Directory -Path $primary -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $primary 'CODEBUDDY.md') -Value 'previous primary rule' -NoNewline
+        $target = Join-Path $peer 'CODEBUDDY.md'
+        Set-Content -LiteralPath $target -Value 'previous peer rule' -NoNewline
+        $before = (Get-FileHash -LiteralPath $target).Hash
+        $zcode=Join-Path $fixture 'rules/global/zcode';$antigravity=Join-Path $fixture 'rules/global/antigravity';$dsh=Join-Path $fixture 'rules/global/dsh'
+        $planDocument=Join-Path $fixture 'reports/global-rule-projection/peer-command-plan.json'
+        $primaryReceiptPath=Join-Path $fixture 'reports/global-rule-projection/peer-command-receipt.json'
+        $planRoots=@('--repo-root',$fixture,'--codex-user-root',$codex,'--claude-user-root',$claude,'--zcode-user-root',$zcode,'--antigravity-user-root',$antigravity,'--workbuddy-user-root',$primary,'--workbuddy-peer-user-root',$peer,'--dsh-user-root',$dsh)
+        $planCommand=Invoke-GlobalRuleCommand plan ([string[]]($planRoots+@('--out',$planDocument)))
+        $planCommand.exit_code|Should -Be 0
+        $envelope=[IO.File]::ReadAllText($planDocument)|ConvertFrom-Json
+        $envelope.plan.plan_hash|Should -Be (Get-GlobalRulePlanIdentity $fixture $codex $claude @($envelope.plan.actions) -ZCodeUserRoot $zcode -AntigravityUserRoot $antigravity -WorkBuddyUserRoot $primary -DshUserRoot $dsh).plan_hash
+        $applied=Invoke-GlobalRuleCommand apply ([string[]]($planRoots+@('--plan',$planDocument,'--token',$envelope.plan.apply.required_token,'--out',$primaryReceiptPath)))
+        $applied.envelope.pass|Should -BeTrue
+        $secondaryReceipt=Join-Path $fixture 'reports/global-rule-projection/peer-command-receipt-workbuddy-peer.json'
+        $peerReceipt=[IO.File]::ReadAllText($secondaryReceipt)|ConvertFrom-Json
+        $peerReceipt.workbuddy_role|Should -Be 'peer'
+        $peerReceipt.peer_replay|Should -Not -BeNullOrEmpty
+        @($peerReceipt.actions).Count|Should -Be 6
+        @($peerReceipt.actions|Where-Object {$_.id -eq 'workbuddy'}).Count|Should -Be 1
+        $peerReceipt.writes|Should -Be 1
+        @($peerReceipt.actions|Where-Object {$_.status -eq 'peer_excluded' -and $_.id -eq 'workbuddy'}).Count|Should -Be 0
+        $rollback=Invoke-GlobalRuleCommand rollback (@('--repo-root',$fixture,'--codex-user-root',$codex,'--claude-user-root',$claude,'--zcode-user-root',$zcode,'--antigravity-user-root',$antigravity,'--workbuddy-user-root',$peer,'--dsh-user-root',$dsh,'--receipt',$secondaryReceipt,'--token',$peerReceipt.rollback.required_token,'--out',(Join-Path $fixture 'reports/global-rule-projection/peer-rollback.json')))
+        $rollback.output|Should -Match 'writes=1'
+        $rollback.envelope.pass|Should -BeTrue
+        (Get-FileHash -LiteralPath $target).Hash|Should -Be $before
+        (Get-FileHash -LiteralPath (Join-Path $primary 'CODEBUDDY.md')).Hash|Should -Be (Get-FileHash -LiteralPath (Join-Path $fixture 'rules/global/workbuddy/CODEBUDDY.md')).Hash
+    }
+
+    It 'rejects tampered peer rollback metadata without changing the peer target' {
+        $peer = Join-Path $TestDrive 'workbuddy-peer-tamper'
+        $primary = Join-Path $TestDrive 'workbuddy-primary-tamper'
+        New-Item -ItemType Directory -Path $peer,$primary -Force|Out-Null
+        Set-Content -LiteralPath (Join-Path $primary 'CODEBUDDY.md') -Value 'previous primary rule' -NoNewline
+        $target=Join-Path $peer 'CODEBUDDY.md'
+        Set-Content -LiteralPath $target -Value 'previous peer rule' -NoNewline
+        $before=(Get-FileHash -LiteralPath $target).Hash
+        $zcode=Join-Path $fixture 'rules/global/zcode';$antigravity=Join-Path $fixture 'rules/global/antigravity';$dsh=Join-Path $fixture 'rules/global/dsh'
+        $planDocument=Join-Path $fixture 'reports/global-rule-projection/tamper-plan.json'
+        $roots=@('--repo-root',$fixture,'--codex-user-root',$codex,'--claude-user-root',$claude,'--zcode-user-root',$zcode,'--antigravity-user-root',$antigravity,'--workbuddy-user-root',$primary,'--workbuddy-peer-user-root',$peer,'--dsh-user-root',$dsh)
+        Invoke-GlobalRuleCommand plan ([string[]]($roots+@('--out',$planDocument)))|Out-Null
+        $planEnvelope=[IO.File]::ReadAllText($planDocument)|ConvertFrom-Json
+        $primaryReceipt=Join-Path $fixture 'reports/global-rule-projection/tamper-primary-receipt.json'
+        $receiptPath=Join-Path $fixture 'reports/global-rule-projection/tamper-primary-receipt-workbuddy-peer.json'
+        $applied=Invoke-GlobalRuleCommand apply ([string[]]($roots+@('--plan',$planDocument,'--token',$planEnvelope.plan.apply.required_token,'--out',$primaryReceipt)))
+        $applied.envelope.pass|Should -BeTrue
+        $receipt=[IO.File]::ReadAllText($receiptPath)|ConvertFrom-Json
+        $updated=(Get-FileHash -LiteralPath $target).Hash
+        $tampered=$receipt|ConvertTo-Json -Depth 30|ConvertFrom-Json
+        $tampered.actions|ForEach-Object {if($_.id -eq 'workbuddy'){$_.target_path=Join-Path $primary 'CODEBUDDY.md'}}
+        Write-Utf8FileAtomic $receiptPath ($tampered|ConvertTo-Json -Depth 30 -Compress)
+        {Invoke-GlobalRuleProjectionRollback $receiptPath $receipt.rollback.required_token $fixture $codex $claude (Join-Path $fixture 'reports/global-rule-projection/backups') -ZCodeUserRoot $planEnvelope.plan.zcode_user_root -AntigravityUserRoot $planEnvelope.plan.antigravity_user_root -DshUserRoot $planEnvelope.plan.dsh_user_root}|Should -Throw '*identity is invalid*'
+        (Get-FileHash -LiteralPath $target).Hash|Should -Be $updated
+        $badRoot=$receipt|ConvertTo-Json -Depth 30|ConvertFrom-Json
+        $badRoot.workbuddy_user_root=$primary
+        Write-Utf8FileAtomic $receiptPath ($badRoot|ConvertTo-Json -Depth 30 -Compress)
+        {Invoke-GlobalRuleProjectionRollback $receiptPath $receipt.rollback.required_token $fixture $codex $claude (Join-Path $fixture 'reports/global-rule-projection/backups') -ZCodeUserRoot $planEnvelope.plan.zcode_user_root -AntigravityUserRoot $planEnvelope.plan.antigravity_user_root -DshUserRoot $planEnvelope.plan.dsh_user_root}|Should -Throw '*identity is invalid*'
+        (Get-FileHash -LiteralPath $target).Hash|Should -Be $updated
+        Write-Utf8FileAtomic $receiptPath ($receipt|ConvertTo-Json -Depth 30 -Compress)
+        {Invoke-GlobalRuleProjectionRollback $receiptPath $receipt.rollback.required_token $fixture $codex $claude (Join-Path $fixture 'reports/global-rule-projection/backups') -WorkBuddyUserRoot $primary -ZCodeUserRoot $planEnvelope.plan.zcode_user_root -AntigravityUserRoot $planEnvelope.plan.antigravity_user_root -DshUserRoot $planEnvelope.plan.dsh_user_root}|Should -Throw '*does not match*'
+        $rollback=Invoke-GlobalRuleProjectionRollback $receiptPath $receipt.rollback.required_token $fixture $codex $claude (Join-Path $fixture 'reports/global-rule-projection/backups') -ZCodeUserRoot $planEnvelope.plan.zcode_user_root -AntigravityUserRoot $planEnvelope.plan.antigravity_user_root -DshUserRoot $planEnvelope.plan.dsh_user_root
+        $rollback.status|Should -Be 'rolled_back';$rollback.writes|Should -Be 1
+        (Get-FileHash -LiteralPath $target).Hash|Should -Be $before
+        (Get-FileHash -LiteralPath (Join-Path $primary 'CODEBUDDY.md')).Hash|Should -Be (Get-FileHash -LiteralPath (Join-Path $fixture 'rules/global/workbuddy/CODEBUDDY.md')).Hash
+    }
+
+    It 'rejects peer plans with a mismatched primary or root binding' {
+        $peer=Join-Path $TestDrive 'workbuddy-peer-binding';$primary=Join-Path $TestDrive 'workbuddy-primary-binding';$other=Join-Path $TestDrive 'workbuddy-other-binding'
+        New-Item -ItemType Directory -Path $peer,$primary,$other -Force|Out-Null
+        $plan=New-GlobalRuleProjectionPlan $fixture $codex $claude -WorkBuddyUserRoot $primary
+        $peerPlan=New-GlobalRuleProjectionPlan $fixture $codex $claude -WorkBuddyUserRoot $peer
+        $peerPlan|Add-Member -NotePropertyName manifest_kind -NotePropertyValue 'peer'
+        $peerPlan|Add-Member -NotePropertyName applied_operation_id -NotePropertyValue $plan.operation_id
+        $peerPlan|Add-Member -NotePropertyName primary_plan_hash -NotePropertyValue $plan.plan_hash
+        $peerPlan|Add-Member -NotePropertyName root_actions -NotePropertyValue ([object[]]@(Get-GlobalRuleActionManifest $plan.actions))
+        $receiptPath=Join-Path $fixture 'reports/global-rule-projection/peer-binding-receipt.json'
+        $receipt=Invoke-TestApply $peerPlan $fixture $codex $claude $receiptPath -WorkBuddy $peer
+        $receipt|Add-Member -NotePropertyName peer_replay -NotePropertyValue ($peerPlan|ConvertTo-Json -Depth 30 -Compress) -Force
+        Write-GlobalRuleReceipt $receiptPath $receipt
+        $badRoot=$peerPlan|ConvertTo-Json -Depth 30|ConvertFrom-Json
+        $badRoot.workbuddy_user_root=$other
+        $badPlan=Join-Path $fixture 'reports/global-rule-projection/peer-bad-root.json'
+        Write-Utf8FileAtomic $badPlan ($badRoot|ConvertTo-Json -Depth 30 -Compress)
+        {Invoke-GlobalRuleProjectionApply $badRoot $badRoot.apply.required_token (Join-Path $fixture 'reports/global-rule-projection/backups') (Join-Path $fixture 'reports/global-rule-projection/bad-root-receipt.json') $fixture $codex $claude -WorkBuddyUserRoot $other}|Should -Throw
+        $badPrimary=$peerPlan|ConvertTo-Json -Depth 30|ConvertFrom-Json
+        $badPrimary.primary_plan_hash='0'*64
+        {Invoke-GlobalRuleProjectionApply $badPrimary $badPrimary.apply.required_token (Join-Path $fixture 'reports/global-rule-projection/backups') (Join-Path $fixture 'reports/global-rule-projection/bad-primary-receipt.json') $fixture $codex $claude -WorkBuddyUserRoot $peer}|Should -Throw '*peer manifest identities*'
+        (Get-FileHash -LiteralPath (Join-Path $peer 'CODEBUDDY.md')).Hash|Should -Be (Get-FileHash -LiteralPath (Join-Path $fixture 'rules/global/workbuddy/CODEBUDDY.md')).Hash
+        (Invoke-GlobalRuleProjectionRollback $receiptPath $receipt.rollback.required_token $fixture $codex $claude (Join-Path $fixture 'reports/global-rule-projection/backups')).writes|Should -Be 1
+    }
+
     It 'creates and rolls back an explicitly configured DSH rule' {
         $dsh = Join-Path $TestDrive 'dsh'
         New-Item -ItemType Directory -Path $dsh -Force | Out-Null
@@ -644,6 +740,53 @@ Describe 'Global rule CLI boundaries' {
             $parsed.workbuddy_peer_user_root|Should -Be ''
             $parsed.workbuddy_peer_user_root_source|Should -Be 'not_present'
         }finally{$env:CODEBUDDY_CONFIG_DIR=$old;$env:WORKBUDDY_CONFIG_DIR=$oldWork}
+    }
+
+    It 're-injects the plan option displaced by RunPlan binding' {
+        # `--plan <path>` binds to the top-level [Alias('Plan')] switch, so the
+        # plan path arrives as a stray token between other option values.
+        $repaired=Repair-GlobalRuleApplyTokens '' @('--repo-root','D:\X','C:\plan.json','--token','TOK','--out','O.json','--json')
+        $joined=($repaired|ForEach-Object {"<$_>"}) -join ' '
+        (@($repaired|Where-Object {$_ -eq '--plan'}).Count)|Should -Be 1 -Because "repaired=$joined"
+        $parsed=Parse-GlobalRuleOptions $repaired apply
+        $parsed.plan|Should -Be 'C:\plan.json'
+        $parsed.repo_root|Should -Be 'D:\X'
+        $parsed.token|Should -Be 'TOK'
+        $parsed.out_path|Should -Be 'O.json'
+        $parsed.json|Should -BeTrue
+        $parsed2=Parse-GlobalRuleOptions (Repair-GlobalRuleApplyTokens 'C:\filter-plan.json' @('--repo-root','D:\Y')) check
+        $parsed2.plan|Should -Be 'C:\filter-plan.json'
+        $parsed2.repo_root|Should -Be 'D:\Y'
+    }
+
+    It 'does not discover a peer for a CLI-selected WorkBuddy root' {
+        $old=$env:CODEBUDDY_CONFIG_DIR;$oldWork=$env:WORKBUDDY_CONFIG_DIR
+        $explicit=Join-Path $TestDrive 'workbuddy-cli-item'
+        try{
+            # The default profile roots remain visible. Naming the root explicitly
+            # must not turn an unrelated default edition into a second write.
+            $env:CODEBUDDY_CONFIG_DIR=$null;$env:WORKBUDDY_CONFIG_DIR=$null
+            New-Item -ItemType Directory -Path $explicit -Force|Out-Null
+            $parsed=Parse-GlobalRuleOptions @('--workbuddy-user-root',$explicit) check
+            $parsed.workbuddy_user_root|Should -Be $explicit
+            $parsed.workbuddy_peer_user_root|Should -Be ''
+            $parsed.workbuddy_peer_user_root_source|Should -Be 'not_present'
+        }finally{$env:CODEBUDDY_CONFIG_DIR=$old;$env:WORKBUDDY_CONFIG_DIR=$oldWork}
+    }
+
+    It 'rejects a projected rule that differs from its generated host source' {
+        $stale=Join-Path $TestDrive 'projection-stale-source'
+        $staleCodex=Join-Path $TestDrive 'stale-codex'
+        $staleClaude=Join-Path $TestDrive 'stale-claude'
+        $null=Copy-GlobalRuleFixture $stale $staleCodex $staleClaude
+        $source=Join-Path $stale 'rules/global/workbuddy/CODEBUDDY.md'
+        $rule=Get-Content -Raw $source
+        $workbuddy=Join-Path $TestDrive 'stale-workbuddy'
+        New-Item -ItemType Directory -Path $workbuddy -Force|Out-Null
+        Set-Content -LiteralPath (Join-Path $workbuddy 'CODEBUDDY.md') -Value ($rule -replace '9\.95','9.94') -NoNewline
+        $result=Test-GlobalRuleProjection $stale $staleCodex $staleClaude -WorkBuddyUserRoot $workbuddy
+        $result.pass|Should -BeFalse
+        @($result.findings|Where-Object { $_.code -eq 'target_source_drift' -and $_.path -eq (Join-Path $workbuddy 'CODEBUDDY.md') }).Count|Should -Be 1
     }
 
     It 'falls back to an existing .workbuddy root when .workbuddy-ai is absent' {

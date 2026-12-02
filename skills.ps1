@@ -223,8 +223,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             { $_ -in @("全局规则检查", "global-rules-check") } { Write-CommandResult (Invoke-GlobalRuleCommand check (Merge-FilterAndArgs $Filter $args)) }
             { $_ -in @("全局规则计划", "global-rules-plan") } { Write-CommandResult (Invoke-GlobalRuleCommand plan (Merge-FilterAndArgs $Filter $args)) }
             { $_ -in @("全局规则应用", "global-rules-apply") } {
-                $tokens = Merge-FilterAndArgs $Filter $args
-                if ($RunPlan) { $tokens = @('--plan') + @($tokens) }
+                $tokens = if ($RunPlan) { Repair-GlobalRuleApplyTokens $Filter $args } else { Merge-FilterAndArgs $Filter $args }
                 Write-CommandResult (Invoke-GlobalRuleCommand apply $tokens)
             }
             { $_ -in @("全局规则回滚", "global-rules-rollback") } { Write-CommandResult (Invoke-GlobalRuleCommand rollback (Merge-FilterAndArgs $Filter $args)) }
