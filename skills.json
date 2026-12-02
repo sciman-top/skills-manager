@@ -165,9 +165,7 @@
           "verification-before-completion"
         ],
         "design": [
-          "canvas-design",
-          "data-visualization",
-          "frontend-design"
+          "data-visualization"
         ],
         "dotnet": [
           "custom-windows-wpf-teacher-app",
@@ -196,8 +194,7 @@
           "custom-junior-physics-animation"
         ],
         "animation": [
-          "custom-junior-physics-animation",
-          "manim-composer"
+          "custom-junior-physics-animation"
         ],
         "decision": [
           "documentation-and-adrs",
@@ -210,9 +207,7 @@
           "data-visualization",
           "drawio-diagram-forge"
         ],
-        "frontend": [
-          "frontend-design"
-        ],
+        "frontend": [],
         "mcp": [
           "mcp-builder",
           "mcp-cli"
@@ -283,11 +278,6 @@
       "vendor": "superpowers"
     },
     {
-      "from": "skills\\canvas-design",
-      "to": "canvas-design",
-      "vendor": "anthropics-skills"
-    },
-    {
       "from": "skills\\verification-before-completion",
       "to": "verification-before-completion",
       "vendor": "superpowers"
@@ -300,11 +290,6 @@
     {
       "from": "skills\\skill-creator",
       "to": "skill-creator",
-      "vendor": "anthropics-skills"
-    },
-    {
-      "from": "skills\\frontend-design",
-      "to": "frontend-design",
       "vendor": "anthropics-skills"
     },
     {
@@ -355,11 +340,6 @@
     {
       "from": "drawio-diagram-forge",
       "to": "drawio-diagram-forge",
-      "vendor": "manual"
-    },
-    {
-      "from": "manim-composer",
-      "to": "manim-composer",
       "vendor": "manual"
     },
     {
@@ -446,14 +426,6 @@
       "sparse": false,
       "repo": "https://github.com/aktsmm/agent-skills.git",
       "ref": "master",
-      "mode": "manual"
-    },
-    {
-      "name": "manim-composer",
-      "skill": "skills\\manim-composer",
-      "sparse": false,
-      "repo": "https://github.com/adithya-s-k/manim_skill.git",
-      "ref": "main",
       "mode": "manual"
     },
     {
