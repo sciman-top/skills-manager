@@ -19,7 +19,19 @@ WorkBuddy 国内版与国际版必须视为两个独立投影实例：分别使�
 
 投影只写约定的宿主规则文件，保留 source/target hash、token、备份和回滚 receipt。文件相等最多证明 `filesystem_projected`；加载与实际验收仍需独立宿主证据。
 
-预算分两类：16 KiB/130 行及 Antigravity 12,000 字符是本仓采用的保守预算，后者继续兼容未核验的旧版宿主；现有 JSON `host_char_limit` 字段保留兼容此口径，不表示当前产品硬限。Antigravity 当前官方限制为展开内联后单文件 24,000 bytes、全局与 `always_on` 合计 20,000 tokens；静态预算检查不证明展开后的加载总量或未降级。依据：[Antigravity Rules](https://antigravity.google/docs/rules)（2026-10-25 读取）。
+### 预算与排查
+
+本仓使用 16 KiB/130 行的保守预算，并为 Antigravity 保留 12,000 字符的旧版兼容预算。JSON 的 `host_char_limit` 沿用该兼容口径。2026-10-25 查阅的 [Antigravity Rules](https://antigravity.google/docs/rules) 给出展开内联后单文件 24,000 bytes、全局与 `always_on` 合计 20,000 tokens。确认实际加载仍需宿主证据。
+
+如果用例 `retains the conservative Antigravity compatibility ceiling` 在检查 `16384` 时失败，先看测试填充到 12,001 字符后的 UTF-8 字节数。填充样本须小于 16 KiB，才能独立验证字符上限。规则增长导致样本越界时，先检查 `common.md` 与 `platforms/antigravity.md` 是否有可精简的措辞。案例见 [PR #249](https://github.com/sciman-top/skills-manager/pull/249)。
+
+从仓库根目录运行该用例。
+
+```powershell
+pwsh -NoProfile -File tests/run.ps1 -TestPath tests/Unit/GlobalRuleProjection.Tests.ps1 -TestName '*retains the conservative Antigravity compatibility ceiling*'
+```
+
+### 宿主边界
 
 执行面沿用宿主原生选择：规则只声明冷发现、读取授权与依赖闭包，不固定子代理、模型、effort 或执行合同，也不写宿主的 `agents` 目录。项目侧代理桥接与执行许可已退休；文件投影、新会话加载和自然流量验收仍须分别记录。
 
