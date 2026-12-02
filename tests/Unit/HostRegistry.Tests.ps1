@@ -24,12 +24,13 @@ Describe 'Agent host registry' {
         { Get-AgentHostFact 'unknown-host' } | Should -Throw
     }
 
-    It 'declares the dsh shared skill and unverified MCP boundary' {
+    It 'distinguishes shared skill consumers from dedicated profile targets' {
         $surface = @(Get-AgentHostSupportSurface)
         $surface.Count | Should -Be 6
-        (@($surface | Where-Object host -eq 'dsh')[0]).skill_projection | Should -Be 'shared_agents_root'
+        @($surface | Where-Object skill_projection -eq 'shared_agents_root' | ForEach-Object host) | Should -Be @('zcode', 'dsh')
+        (@($surface | Where-Object host -eq 'zcode')[0]).mcp_projection | Should -Be 'adapter_available'
         (@($surface | Where-Object host -eq 'dsh')[0]).mcp_projection | Should -Be 'not_verified'
-        @($surface | Where-Object { $_.host -ne 'dsh' -and $_.skill_projection -ne 'profiled' }).Count | Should -Be 0
+        @($surface | Where-Object { $_.host -notin @('zcode', 'dsh') -and $_.skill_projection -ne 'profiled' }).Count | Should -Be 0
         @($surface | Where-Object live_acceptance -ne 'separate_probe').Count | Should -Be 0
     }
 
