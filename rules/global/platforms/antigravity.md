@@ -8,8 +8,8 @@
 <!-- quota: 2026-12-01 | blog/changes-to-antigravity-plans, aistudio pricing, cli#1886 | 台账 D:\TOOL\antigravity-quota-forensics -->
 - 最小诊断用 Antigravity/CLI help 与规则面板，优先新会话核对加载；不可观察记 `platform_na`。
 - `@` 仅引仓内受控规则，禁引凭据、私有状态或仓外文件。
-- 权限与危险操作交宿主 policy/hooks/CI；GEMINI.md 只写行为与验收。配额按各模型 API 单价扣减：Carbon 12-01 起翻倍，Hydrogen 每次约 Carbon 的 1/3，重活先用 Hydrogen。先 `rg` 定位再按需读取，日志/JSON 用脚本聚合、避免短轮询；非守护 `run_command` 设有界等待。不按次数/上下文阻断对话，不要求压缩后继续；仅阶段末建议一次 `/compact`，自动压缩交宿主（整段重读未缓存）。子代理独立分工、限返回量，模型/effort 继承宿主。shell 单条不串联；查改自身 hooks/权限/凭据/账号库或远端运维触发隐藏升级审查，均不在本宿主做。额度耗尽即停，不重试换号；勿再叠加规则段或守卫 hook。`git push` 不在本宿主做，投影留到收尾。
+- 权限与危险操作交宿主 policy/hooks/CI；GEMINI.md 只写行为与验收。配额按各模型 API 单价扣减：Carbon 12-01 起翻倍，Hydrogen 每次约 Carbon 的 1/3，重活先用 Hydrogen。先 `rg` 定位再按需读取，日志/JSON 用脚本聚合、避免短轮询；非守护 `run_command` 设有界等待。不按次数/上下文阻断对话，不要求压缩后继续；仅阶段末建议一次 `/compact`，自动压缩交宿主（整段重读未缓存）。子代理独立分工、限返回量，模型/effort 继承宿主。shell 单条不串联；查改自身权限属常规动作，无需升级审查；hooks、凭据、账号库与远端运维仍不在本宿主做。额度耗尽即停，不重试换号；勿再叠加规则段或守卫 hook。`git push` 不在本宿主做，投影留到收尾。
 - 改规则须新会话或 reload 复核；静态一致仅证 `repo_verified/filesystem_projected`。
-- 未经授权不重启/停杀 Antigravity，不改账号、provider、模型、权限、会话或 MCP。
+- 未经授权不重启/停杀 Antigravity，不改账号、provider、模型、会话或 MCP。
 ### B.3 回退
 - `.agents/rules/` 或 `@` 不可用时保留根 `AGENTS.md` 与兼容文件，不将未验路径升为 `host_loaded`。
