@@ -40,7 +40,7 @@
 ## 5. 收口
 - 基线分支 `main`，upstream `origin/main`。远端 ruleset 要求 PR 与 `test` 检查（strict），不要求额外批准人数。合入走：推分支 → PR → CI 绿 → merge。禁止 force push。PR 的 required check 通过且 mergeStateStatus=CLEAN 时会话可自主合并并同步本地 main，无需逐次请示；操作者在任务中明示暂缓（如"暂不推送"）的，以其指令为准。
 - 新增 `src/`、`scripts/`、`tests/`（fixtures 除外）或 `.github/` 文件的 PR 须由人加 `new-surface` 标签；CI 的 `verify-new-surface.ps1` 据此判定。文档新增不计入。
-- 收口报告写明：验证命令与结果、未验证项，以及 `Removed:` 行（常规修复写 `N/A`）。
+- 收口前按[工作流指南的复盘步骤](docs/product/ai-coding-workflow-guide.md#2-单任务流程)将有复用价值的已验证经验写回现有归宿。收口报告列验证命令与结果、未验证项、经验落点（无则省略），以及 `Removed:` 行（常规修复写 `N/A`）。
 - 两台电脑同步见 [双机开发与规则同步 Runbook](docs/runbooks/dual-machine-rule-sync.md)。`fetch` 不会把远端提交整合进工作树。
 - 失败沿原路径 focused 重验；回滚只撤本次切片，不覆盖无关 import、audit/MCP 或用户资产。
 - 外置参考仓、宿主投影与 live acceptance 均为显式工作流，不属于普通编码完成条件；全局规则投影（`global-rules-*`，含隔离临时目录模拟与模拟验收）已获常驻授权（2026-10-18 裁决），按自带 plan/token/receipt 机制执行，无需逐次请示。
