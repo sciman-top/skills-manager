@@ -28,7 +28,7 @@
 
 ## 4. 最低门禁
 - 本地默认 `scripts/quality/run-local-quality-gates.ps1 -Profile auto`，选档以 `scripts/quality/resolve-gate-profile.ps1` 为准；集成范围加 `-DiffBase <revision>`。
-- 文档或规则：`git diff --check` 加受影响 verifier。
+- 文档或规则：`git diff --check` 加受影响 verifier；`.github/` 改动按源码门禁执行。
 - 源码或配置：`build.ps1` 后跑受影响测试，并核对生成物无漂移。
 - 只有 runtime、安全、数据、迁移、公开契约、依赖或打包风险，才在输入冻结后运行一次 `-Profile full`（约 3–5 分钟）。
 - 证明覆盖当前独立失败后即停止；不为"更全面"重复同层门禁。
