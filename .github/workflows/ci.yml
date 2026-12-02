@@ -26,9 +26,10 @@ jobs:
           fetch-depth: 2
 
       - name: Verify new-surface label
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         shell: pwsh
-        run: .\scripts\quality\verify-new-surface.ps1 -EventPath $env:GITHUB_EVENT_PATH
+        run: |
+          .\scripts\quality\verify-new-surface.ps1 -EventPath $env:GITHUB_EVENT_PATH
 
       - name: Select proportional quality gate profile
         shell: pwsh
