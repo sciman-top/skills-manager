@@ -228,9 +228,7 @@
         "id": "agents-user",
         "path": "~/.agents/skills",
         "priority": 200,
-        "platforms": [
-          "codex"
-        ]
+        "platforms": []
       }
     ]
   },
