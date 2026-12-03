@@ -23,6 +23,21 @@ function Get-FileSha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
+# Parity is judged on EOL-normalized (LF) content: autocrlf checkouts rewrite
+# the working tree to CRLF, which is cosmetic for a pwsh script. The pinned
+# .gitattributes eol=lf rule keeps the working tree LF on standard machines;
+# the normalization is defense in depth for machines with different settings.
+function Get-CanonicalSha256([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $normalized = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($normalized))) -replace '-', '')
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 function Assert-HooksWiring {
     if (-not (Test-Path -LiteralPath $HooksJson)) {
         Write-Warning 'hooks.json is missing; the guard script is deployed but NOT wired. PreToolUse protection is off.'
@@ -43,10 +58,10 @@ if ($Check) {
         Write-Output 'DRIFT: live hook missing.'
         exit 1
     }
-    $sourceSha = Get-FileSha256 $Source
-    $liveSha = Get-FileSha256 $Live
+    $sourceSha = Get-CanonicalSha256 $Source
+    $liveSha = Get-CanonicalSha256 $Live
     if ($sourceSha -eq $liveSha) {
-        Write-Output ("OK: live hook matches source (sha256 {0})" -f $sourceSha)
+        Write-Output ("OK: live hook matches source (canonical sha256 {0})" -f $sourceSha)
         Assert-HooksWiring
         exit 0
     }

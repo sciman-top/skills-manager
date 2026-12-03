@@ -8,3 +8,4 @@ CLAUDE.md text eol=lf
 GEMINI.md text eol=lf
 skills.ps1 text eol=crlf
 skills.lib/*.ps1 text eol=crlf
+assets/antigravity-hooks/pre-tool-safety.ps1 text eol=lf
