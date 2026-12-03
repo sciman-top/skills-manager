@@ -96,8 +96,8 @@ Describe 'Checked-in skill content' {
         $guide | Should -Match '虚构 API 或依赖'
         $guide | Should -Match '测试假阳性'
         $guide | Should -Match '全栈接缝断裂'
-        $guide | Should -Match 'https://developers\.openai\.com/codex/prompting'
-        $guide | Should -Match 'https://developers\.openai\.com/codex/skills'
+        $guide | Should -Match 'https://learn\.chatgpt\.com/docs/prompting'
+        $guide | Should -Match 'https://learn\.chatgpt\.com/docs/build-skills'
         $guide | Should -Match 'https://code\.claude\.com/docs/en/best-practices'
         $guide | Should -Match 'https://github\.com/github/spec-kit'
     }
