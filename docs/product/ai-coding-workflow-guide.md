@@ -1,7 +1,7 @@
 # AI 编码工作流与约束（参考件）
 
 **定位**：本文件是参考件，不是规则、不是门禁，不进入任何宿主上下文。高频稳定闭环已提炼到默认投影的 `overrides/custom/ai-coding-workflow/SKILL.md`。本文合并原《AI 编码效能手册》与《通用指南》，取代二者。
-**核实日期**：2026-11-21。外部依据见第 7 节。
+**核实日期**：2026-12-03。外部依据见第 7 节。
 
 ## 1. 顶层宗旨
 
@@ -98,10 +98,10 @@ CLI 可通过 `skills.ps1 ai-coding --template implementation` 输出任务模�
 
 ## 7. 依据
 
-- OpenAI Codex Prompting：Codex 任务应说明想要的行为、相关代码或复现、约束和验证方式；复杂任务可先用 `/plan`，修 bug 后运行最小相关检查并报告命令与结果。 <https://developers.openai.com/codex/prompting>
+- OpenAI Codex Prompting：Codex 任务应说明想要的行为、相关代码或复现、约束和验证方式；复杂任务可先用 `/plan`，修 bug 后运行最小相关检查并报告命令与结果。 <https://learn.chatgpt.com/docs/prompting>
 - OpenAI Prompting GPT-6.2 in Codex：按调查深度匹配 reasoning effort；多代理仅用于可独立推进的并行部分；UI/视觉产物按真实呈现尺寸核对交互；收口时停止自己启动的后台任务并清理不再需要的临时文件。 <https://learn.chatgpt.com/guides/prompting-gpt-6-2-astra>
-- OpenAI Codex `AGENTS.md`：Codex 每次运行会按全局到项目目录逐层组合指令，默认上限 32 KiB；项目事实应按目录就近放置，格式化与 lint 留给 CI。 <https://developers.openai.com/codex/guides/agents-md>
-- OpenAI Codex Build skills：技能采用渐进披露，初始只加载名称、描述和路径；应保持单一职责、描述聚焦触发意图、使用显式输入输出的命令式步骤并测试触发范围；触发匹配依赖 description。 <https://developers.openai.com/codex/skills>
+- OpenAI Codex `AGENTS.md`：Codex 每次运行会按全局到项目目录逐层组合指令，默认上限 32 KiB；项目事实应按目录就近放置，格式化与 lint 留给 CI。 <https://learn.chatgpt.com/docs/agent-configuration/agents-md>
+- OpenAI Codex Build skills：技能采用渐进披露，初始只加载名称、描述和路径；应保持单一职责、描述聚焦触发意图、使用显式输入输出的命令式步骤并测试触发范围；触发匹配依赖 description。 <https://learn.chatgpt.com/docs/build-skills>
 - Claude Code hooks：33 个事件；`PreToolUse` 可用退出码 2 或 `permissionDecision: deny` 阻断；`Stop` 可阻止结束，需防循环。 <https://code.claude.com/docs/en/hooks>
 - Claude Code 最佳实践：区分模型判断与宿主确定性约束；只写仓库里找不到的上下文；给 AI 一个可运行的 pass/fail 检查；要求命令、输出或截图作为证据；用未参与实现的 fresh context 审查 spec；淘汰全大写强调、目录树复述和无效子代理转包等旧习惯。 <https://code.claude.com/docs/en/best-practices>
 - Anthropic，Building effective agents：找到最简单的方案，只在能明显改善结果时增加复杂度；抽象层可能遮蔽提示词。 <https://www.anthropic.com/engineering/building-effective-agents>
@@ -110,3 +110,6 @@ CLI 可通过 `skills.ps1 ai-coding --template implementation` 输出任务模�
 - Codex hooks：可通过 `permissionDecision: deny` 或退出码 2 阻断，项目 hook 需受信任后才加载；官方称其为"护栏而非完整强制边界"。 <https://learn.chatgpt.com/docs/hooks>
 - Agent Skills 规范与作者实践：`name` 与 `description` 必填，元数据常驻、正文按需加载；description 将核心意图与触发边界前置，并用正反用例评测触发精度；只补充模型原本不知道的领域/项目事实，按脆弱度校准控制粒度，给默认方案而非并列菜单。 <https://agentskills.io/specification> · <https://agentskills.io/skill-creation/best-practices> · <https://agentskills.io/skill-creation/optimizing-descriptions>
 - Claude Code skills frontmatter 与列表预算：标准六字段之外提供 `when_to_use`、`arguments`、`disallowed-tools`、`effort`、`background`、`paths`、`shell` 等宿主扩展；技能列表按上下文比例裁剪，且单条 `description` + `when_to_use` 上限 1,536 字符，核心场景须前置。 <https://code.claude.com/docs/en/skills>
+- OpenAI Codex 文档域迁移：`developers.openai.com/codex` 全站 308 永久迁移至 `learn.chatgpt.com`（2026-12-03 核实，本节旧域链接已改写为新域名）；官方扩展面现为 MCP、Skills & Plugins、Build skills、Hooks、Site tools (WebMCP)、Record & Replay 与 Subagents/Rules，插件另有提交审核通道与企业 GitHub 同步入口。 <https://learn.chatgpt.com/docs>
+- ZCode 技能预算官方口径：已启用技能过多会导致 description 被精简、降低自动调用准确性，应只启用常用技能；`~/.agents/skills` 为官方兼容目录；`description` 上限 1,024 字符。 <https://zcode.z.ai/cn/docs/skill>
+- Antigravity 官方扩展面：skills、rules、subagents、MCP、plugins 与 marketplace、hooks、sidecars；支持从 Claude Code、Codex、Cursor、Gemini CLI 导入 MCP、skills 与 rules。 <https://antigravity.google/docs>
