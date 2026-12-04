@@ -6,6 +6,16 @@
 # scripts/deploy-antigravity-hook.ps1 (-Check verifies parity, -Rollback
 # restores the newest .bak). Wire-up lives in ~/.gemini/config/hooks.json.
 #
+# v2.1 (2026-12-04). Changes vs v2.0:
+#   - Read stdin and write stdout as raw UTF-8 bytes (stripping an optional
+#     UTF-8 BOM, fail-closed on invalid UTF-8). On Chinese Windows (CP936),
+#     [Console]::In decoded UTF-8 JSON payloads (e.g. non-ASCII lastUserInput)
+#     with GBK, consuming closing quotes/escapes and causing ConvertFrom-Json
+#     to fail closed on every command in that conversation.
+#   - Strip only a single outer pair of braces/quotes when unwrapping
+#     ScriptBlock and ExpandableString wrapper arguments so nested `}}` or `""`
+#     do not trigger false unparseable-command prompts.
+#   - Record `payload-parse-error` rule and error-type note in guard-audit.jsonl.
 # v2.0 (2026-12-03). Changes vs v1 (deployed 2026-12-01):
 #   - Context-aware downgrades: git destructive ops and recursive deletes are
 #     auto-allowed ONLY inside verified scratch scopes (TEMP / AG brain scratch /
@@ -26,7 +36,7 @@
 # This guard is a confirmation aid, not a sandbox or a complete shell analyser.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$GuardVersion = '2.0-20261203'
+$GuardVersion = '2.1-20261204'
 # Testability seam: AG_GUARD_AUDIT_LOG redirects the audit stream (used by the
 # contract tests so runs do not pollute the real log).
 $AuditLog = if (-not [string]::IsNullOrWhiteSpace($env:AG_GUARD_AUDIT_LOG)) {
@@ -50,8 +60,26 @@ function Write-Audit {
             decision = $Decision; rules = @($Rules); note = $Note
             cmd = $cmd; cwd = $script:AuditCwd
         }
-        [IO.File]::AppendAllText($AuditLog, (($entry | ConvertTo-Json -Depth 4 -Compress) + "`n"), [Text.Encoding]::UTF8)
+        [IO.File]::AppendAllText($AuditLog, (($entry | ConvertTo-Json -Depth 4 -Compress) + "`n"), [Text.UTF8Encoding]::new($false))
     } catch { }
+}
+
+function Read-Utf8Stdin {
+    $stdin = [Console]::OpenStandardInput()
+    $ms = [IO.MemoryStream]::new()
+    try {
+        $stdin.CopyTo($ms)
+        $bytes = $ms.ToArray()
+    } finally {
+        $ms.Dispose()
+    }
+    if ($bytes.Length -eq 0) { return '' }
+    $offset = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        $offset = 3
+    }
+    $utf8Strict = [Text.UTF8Encoding]::new($false, $true)
+    return $utf8Strict.GetString($bytes, $offset, $bytes.Length - $offset)
 }
 
 function Emit-Decision {
@@ -64,7 +92,11 @@ function Emit-Decision {
     Write-Audit -Decision $Decision -Rules $Rules -Note $Note
     $out = [ordered]@{ decision = $Decision }
     if (-not [string]::IsNullOrWhiteSpace($Reason)) { $out.reason = $Reason }
-    $out | ConvertTo-Json -Depth 4 -Compress
+    $jsonOut = ($out | ConvertTo-Json -Depth 4 -Compress) + "`n"
+    $outBytes = [Text.UTF8Encoding]::new($false).GetBytes($jsonOut)
+    $stdout = [Console]::OpenStandardOutput()
+    $stdout.Write($outBytes, 0, $outBytes.Length)
+    $stdout.Flush()
     exit 0
 }
 
@@ -190,14 +222,20 @@ function Expand-StaticToken {
 
 # ---------- main ----------
 try {
-    $rawInput = [Console]::In.ReadToEnd()
+    try {
+        $rawInput = Read-Utf8Stdin
+    } catch {
+        $errType = $_.Exception.GetType().Name
+        Emit-Decision -Decision 'force_ask' -Rules @('payload-parse-error') -Note ("stdin-decode:{0}" -f $errType) -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
+    }
     if ([string]::IsNullOrWhiteSpace($rawInput)) {
         Emit-Decision -Decision 'allow' -Note 'empty-stdin'
     }
     try {
         $payload = $rawInput | ConvertFrom-Json -Depth 30 -ErrorAction Stop
     } catch {
-        Emit-Decision -Decision 'force_ask' -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
+        $errType = $_.Exception.GetType().Name
+        Emit-Decision -Decision 'force_ask' -Rules @('payload-parse-error') -Note ("json-parse:{0}" -f $errType) -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
     }
 
     $toolName = ''
@@ -280,11 +318,21 @@ try {
                     $text = $argument.Value
                 }
                 elseif ($argument -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) {
-                    $text = $argument.ScriptBlock.Extent.Text.TrimStart('{').TrimEnd('}')
+                    $sbText = $argument.ScriptBlock.Extent.Text
+                    $text = if ($sbText.Length -ge 2 -and $sbText[0] -eq '{' -and $sbText[$sbText.Length - 1] -eq '}') {
+                        $sbText.Substring(1, $sbText.Length - 2)
+                    } else {
+                        $sbText
+                    }
                 }
                 elseif ($argument -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) {
                     # Nested expressions are parseable as source text; inspect them.
-                    $text = $argument.Extent.Text.Trim('"')
+                    $exText = $argument.Extent.Text
+                    $text = if ($exText.Length -ge 2 -and $exText[0] -eq '"' -and $exText[$exText.Length - 1] -eq '"') {
+                        $exText.Substring(1, $exText.Length - 2)
+                    } else {
+                        $exText
+                    }
                 }
                 else {
                     $opaqueWrapper = $true
