@@ -1,6 +1,6 @@
 # Antigravity 命令安全守卫（PreToolUse guard）
 
-**状态**: v2.0（2026-12-03 部署） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
+**状态**: v2.1（2026-12-04 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
 
 ## 1. 它是什么
 
@@ -38,9 +38,11 @@ pwsh -File scripts/deploy-antigravity-hook.ps1 -Rollback
 
 - 一键全关：`~/.gemini/config/hooks.json` 的 `safety-guard` 加 `"enabled": false`（官方开关）。
 - config.json ask 收窄回滚：恢复 `~/.gemini/config/config.json.bak-20261203-guard-v2`（需关闭 AG 后写，language_server 运行中会覆写），或 Settings UI 逐条加回。
-- 契约测试：`tests/run.ps1 -TestPath tests/Unit/AntigravityGuardContract.Tests.ps1`（36 用例：矩阵 27 + 场景 9，junction/标记预授权/可撤销性含专项）。改守卫必跑。
+- 契约测试：`tests/run.ps1 -TestPath tests/Unit/AntigravityGuardContract.Tests.ps1`（9 个 `It` 块 / 43 断言：矩阵 28 + 场景 9 + UTF-8/BOM/嵌套 ScriptBlock 回归 6，junction/标记预授权/可撤销性含专项）。改守卫必跑。
 
 ## 6. 已知边界
+
+- stdin/stdout 采用原始 UTF-8 字节读写（忽略 Windows 控制台 CP936 代码页、剥离可选 UTF-8 BOM；非法 UTF-8 字节仍 fail-closed 返回 `force_ask` 并记录 `payload-parse-error`）。
 
 - MSYS 风格路径（`/c/Users/...`）作删除目标时不参与降级（保守方向=仍弹窗）；git 内部状态（reflog 可恢复性）无法静态判定，用作用域≈可抛弃性近似。
 - `.ag-scratch-authorized` 是显式预授权通道：内容建议写日期+用途，删文件即撤销。
