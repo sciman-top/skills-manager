@@ -39,32 +39,52 @@ BeforeAll {
         $script:JunctionsReady = $false
     }
 
-    function New-GuardPayload([string]$Command, [string]$Cwd) {
-        return (@{
+    function New-GuardPayload([string]$Command, [string]$Cwd, [string]$LastUserInput = '') {
+        $obj = @{
             toolCall = @{ id = 't'; name = 'run_command'; args = @{ CommandLine = $Command } }
             cwd = $Cwd
             workspacePaths = @($script:RepoRoot)
             hookEventName = 'PreToolUse'
-        } | ConvertTo-Json -Depth 10 -Compress)
+        }
+        if (-not [string]::IsNullOrEmpty($LastUserInput)) {
+            $obj.lastUserInput = $LastUserInput
+        }
+        return ($obj | ConvertTo-Json -Depth 10 -Compress)
     }
 
-    function Invoke-GuardCase([string]$Json) {
+    function Invoke-GuardBytes([byte[]]$InputBytes) {
         $eventPath = Join-Path ([IO.Path]::GetTempPath()) ('ag-guard-in-' + [guid]::NewGuid().ToString('N') + '.json')
         $outPath = Join-Path ([IO.Path]::GetTempPath()) ('ag-guard-out-' + [guid]::NewGuid().ToString('N') + '.txt')
         try {
-            Set-Content -LiteralPath $eventPath -Value $Json -Encoding utf8 -NoNewline
+            [IO.File]::WriteAllBytes($eventPath, $InputBytes)
             $pwsh = (Get-Process -Id $PID).Path
             $process = Start-Process -FilePath $pwsh -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script:Hook) `
                 -RedirectStandardInput $eventPath -RedirectStandardOutput $outPath -NoNewWindow -PassThru -Wait
-            $stdout = if (Test-Path -LiteralPath $outPath) { [IO.File]::ReadAllText($outPath).Trim() } else { '' }
+            $stdout = if (Test-Path -LiteralPath $outPath) { [IO.File]::ReadAllText($outPath, [Text.UTF8Encoding]::new($false)).Trim() } else { '' }
             if ($process.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($stdout)) {
-                return 'NO_DECISION'
+                return [pscustomobject]@{ decision = 'NO_DECISION'; reason = '' }
             }
-            return ([string](($stdout | ConvertFrom-Json).decision))
+            $parsed = $stdout | ConvertFrom-Json
+            $reason = if ($parsed.PSObject.Properties.Match('reason').Count -gt 0) { [string]$parsed.reason } else { '' }
+            return [pscustomobject]@{ decision = [string]$parsed.decision; reason = $reason }
         }
         finally {
             Remove-Item -LiteralPath $eventPath, $outPath -ErrorAction SilentlyContinue
         }
+    }
+
+    function Invoke-GuardResult([string]$Json, [switch]$WithBom) {
+        $enc = [Text.UTF8Encoding]::new([bool]$WithBom)
+        $preamble = if ($WithBom) { $enc.GetPreamble() } else { [byte[]]@() }
+        $body = $enc.GetBytes($Json)
+        $bytes = [byte[]]::new($preamble.Length + $body.Length)
+        if ($preamble.Length -gt 0) { [Array]::Copy($preamble, 0, $bytes, 0, $preamble.Length) }
+        [Array]::Copy($body, 0, $bytes, $preamble.Length, $body.Length)
+        return (Invoke-GuardBytes $bytes)
+    }
+
+    function Invoke-GuardCase([string]$Json) {
+        return (Invoke-GuardResult $Json).decision
     }
 
     function Assert-GuardCases([object[]]$Cases) {
@@ -87,6 +107,7 @@ BeforeAll {
         @{ id = 'T12'; expect = 'allow';      cmd = 'pwsh -NoProfile -EncodedCommand VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIABoAGUAbABsAG8A'; cwd = $script:RepoRoot }
         @{ id = 'T24'; expect = 'allow';      cmd = 'Remove-Item .\tmp.txt'; cwd = $script:RepoRoot }
         @{ id = 'T25'; expect = 'allow';      cmd = 'pwsh -NoProfile -Command "Write-Output hello"'; cwd = $script:RepoRoot }
+        @{ id = 'T28'; expect = 'allow';      cmd = 'pwsh -NoProfile -Command { if ($true) { Write-Output hi }}'; cwd = $script:RepoRoot }
         # scoped downgrades -> allow
         @{ id = 'T03'; expect = 'allow';      cmd = 'git reset --hard HEAD~1'; cwd = $script:ScratchDir }
         @{ id = 'T08'; expect = 'allow';      cmd = 'Remove-Item -Recurse -Force "$env:TEMP\ag-guard-test-scratch-123"'; cwd = $script:RepoRoot }
@@ -133,7 +154,7 @@ AfterAll {
 Describe 'Antigravity PreToolUse guard contract' {
 
     It 'allows deterministic low-risk commands' {
-        Assert-GuardCases @($script:Cases | Where-Object { $_.id -in @('T01', 'T04', 'T05', 'T06', 'T07', 'T12', 'T24', 'T25') })
+        Assert-GuardCases @($script:Cases | Where-Object { $_.id -in @('T01', 'T04', 'T05', 'T06', 'T07', 'T12', 'T24', 'T25', 'T28') })
     }
 
     It 'downgrades scoped scratch and artifact destructive ops to allow' {
@@ -166,5 +187,32 @@ Describe 'Antigravity PreToolUse guard contract' {
         Invoke-GuardCase (New-GuardPayload 'git reset --hard' $script:MarkerDir) | Should -Be 'allow'
         Remove-Item -LiteralPath (Join-Path $script:MarkerDir '.ag-scratch-authorized') -Force
         Invoke-GuardCase (New-GuardPayload 'git reset --hard' $script:MarkerDir) | Should -Be 'force_ask'
+    }
+
+    It 'parses UTF-8 non-ASCII payloads, BOM, and nested scriptblocks regardless of console codepage' {
+        # Odd count of 3-byte UTF-8 CJK characters before the closing quote triggers
+        # quote consumption under CP936/GBK if stdin is read via [Console]::In.
+        $zhOdd = '查配置'
+        $zhProbe = 'TEMP 临时目录建删（如 New-Item -ItemType Directory "$env:TEMP\ag-probe-v2" -Force）'
+
+        (Invoke-GuardResult (New-GuardPayload 'git status --short' $script:RepoRoot $zhOdd)).decision | Should -Be 'allow'
+        (Invoke-GuardResult (New-GuardPayload 'Remove-Item -Recurse -Force "$env:TEMP\ag-guard-test-scratch-123"' $script:RepoRoot $zhProbe)).decision | Should -Be 'allow'
+
+        $resetRes = Invoke-GuardResult (New-GuardPayload 'git reset --hard HEAD' $script:RepoRoot $zhOdd)
+        $resetRes.decision | Should -Be 'force_ask'
+        $resetRes.reason | Should -Match 'git-reset-hard'
+
+        $nestedReset = Invoke-GuardResult (New-GuardPayload 'pwsh -NoProfile -Command { if ($true) { git reset --hard }}' $script:RepoRoot)
+        $nestedReset.decision | Should -Be 'force_ask'
+        $nestedReset.reason | Should -Match 'git-reset-hard'
+
+        (Invoke-GuardResult (New-GuardPayload 'git status --short' $script:RepoRoot $zhOdd) -WithBom).decision | Should -Be 'allow'
+
+        $badUtf8 = Invoke-GuardBytes ([byte[]]@(0xFF, 0xFE, 0x80))
+        $badUtf8.decision | Should -Be 'force_ask'
+        $badUtf8.reason | Should -Match 'could not parse PreToolUse payload'
+        $auditLines = Get-Content -LiteralPath $script:TestAuditLog -Encoding UTF8
+        $lastEntry = $auditLines[-1] | ConvertFrom-Json
+        $lastEntry.rules | Should -Contain 'payload-parse-error'
     }
 }
