@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "generated_at": "2026-12-01T04:05:10.0770952Z",
+  "generated_at": "2026-12-04T12:01:26.1098995Z",
   "vendors": [
     {
       "name": "agent-skills-2",
       "repo": "https://github.com/addyosmani/agent-skills.git",
       "ref": "main",
-      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74"
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488"
     },
     {
       "name": "anthropics-skills",
       "repo": "https://github.com/anthropics/skills.git",
       "ref": "main",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6"
     },
     {
       "name": "superpowers",
@@ -29,7 +29,7 @@
       "ref": "main",
       "skill": "skills\\api-and-interface-design",
       "sparse": false,
-      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74"
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488"
     },
     {
       "name": "codebase-design",
@@ -47,7 +47,7 @@
       "ref": "main",
       "skill": "data\\skills\\data-visualization",
       "sparse": false,
-      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092"
+      "commit": "93a4bd1e3f6d2fcdb8a826e036fe4a2c2fa006c6"
     },
     {
       "name": "domain-modeling",
@@ -56,7 +56,7 @@
       "ref": "main",
       "skill": "skills\\engineering\\domain-modeling",
       "sparse": true,
-      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a"
+      "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1"
     },
     {
       "name": "dotnet-backend-patterns",
@@ -65,7 +65,7 @@
       "ref": "main",
       "skill": "skills\\dotnet-backend-patterns",
       "sparse": false,
-      "commit": "2ee2cf79b99035fbdabdfe0b1057034195e7571e"
+      "commit": "27a9346ce806aff20f88e620f2a709881c18f90f"
     },
     {
       "name": "drawio-diagram-forge",
@@ -74,7 +74,7 @@
       "ref": "master",
       "skill": "drawio-diagram-forge",
       "sparse": false,
-      "commit": "838ef0826fa8515ce015330fc85e49fa0c6f4797"
+      "commit": "c58b407860405ef23ee6a27c027ce029168b15f1"
     },
     {
       "name": "gh-fix-ci",
@@ -92,7 +92,7 @@
       "ref": "main",
       "skill": "skills\\productivity\\grilling",
       "sparse": true,
-      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a"
+      "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1"
     },
     {
       "name": "mcp-cli",
@@ -101,7 +101,7 @@
       "ref": "main",
       "skill": "skills\\mcp-cli",
       "sparse": true,
-      "commit": "93fc8b9ee3ef56b9b5e7261e6ce92d314cb2c1cf"
+      "commit": "43a11657b19afaa96568f4736a14f80583b8f583"
     },
     {
       "name": "microsoft-code-reference",
@@ -128,7 +128,7 @@
       "ref": "main",
       "skill": "skills\\engineering\\research",
       "sparse": true,
-      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a"
+      "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1"
     },
     {
       "name": "windows-desktop-e2e",
