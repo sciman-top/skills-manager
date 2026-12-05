@@ -1,6 +1,6 @@
 # Antigravity 命令安全守卫（PreToolUse guard）
 
-**状态**: v2.1（2026-12-04 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
+**状态**: v2.2（2026-12-05 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
 
 ## 1. 它是什么
 
@@ -13,7 +13,7 @@ Antigravity（Google agent IDE）在 Windows 上的 `PreToolUse` hook（`~/.gemi
 | 灾难 | `deny`（硬拦） | diskpart、format 盘符、rm -rf 根目录 |
 | 作用域内降级 | `allow`（审计后放行） | git 破坏类（reset --hard/clean -f/branch -D/checkout -- .，`git push --force` 永不降级）与递归删除，仅当：cwd/`-C` 目标/删除目标全部落在 **scratch 作用域**（`$env:TEMP`、`~/.gemini/antigravity/brain`、`~/.gemini/antigravity/scratch`、含 `.ag-scratch-authorized` 标记的目录）；或删除目标是 **workspace 内构建构件**（node_modules/dist/__pycache__ 等 18 类） |
 | 危险 | `force_ask`（无视 Always-Allow 缓存必弹） | 作用域外的 git 破坏类、递归删除、force push、iex/`& $var` 动态调用、curl|bash 式 cradle、HKLM/HKU 注册表写、sc config/delete、schtasks 写、shutdown/bcdedit、Machine 级 execution-policy |
-| 不可静态分析 | `force_ask`（fail-closed） | 嵌套>4 的 wrapper、不可解码的 EncodedCommand、语法解析失败、动态调用、守卫内部异常、payload 损坏 |
+| 不可静态分析 | `force_ask`（fail-closed） | 嵌套>4 的 wrapper、不可解码的 EncodedCommand、动态调用、守卫内部异常、payload 损坏，以及含编码/混淆标记（`-EncodedCommand`/`-enc`/`-ec`/`FromBase64String`）或 `cmd /c` 嵌套 `pwsh` 的不可解析命令；无危险/混淆标记的普通 PowerShell 语法/引号错误放行并记录 `unparseable-passthrough`（交宿主 `pwsh.exe` 自身直接报 `ParserError` 退出，避免无意义的确认弹窗） |
 
 路径判定前先做 reparse 解析（junction/symlink 逐级 ResolveLinkTarget），junction 指向正式仓时不会被 scratch 前缀匹配骗过（契约测试有专例）。
 
@@ -38,7 +38,7 @@ pwsh -File scripts/deploy-antigravity-hook.ps1 -Rollback
 
 - 一键全关：`~/.gemini/config/hooks.json` 的 `safety-guard` 加 `"enabled": false`（官方开关）。
 - config.json ask 收窄回滚：恢复 `~/.gemini/config/config.json.bak-20261203-guard-v2`（需关闭 AG 后写，language_server 运行中会覆写），或 Settings UI 逐条加回。
-- 契约测试：`tests/run.ps1 -TestPath tests/Unit/AntigravityGuardContract.Tests.ps1`（9 个 `It` 块 / 43 断言：矩阵 28 + 场景 9 + UTF-8/BOM/嵌套 ScriptBlock 回归 6，junction/标记预授权/可撤销性含专项）。改守卫必跑。
+- 契约测试：`tests/run.ps1 -TestPath tests/Unit/AntigravityGuardContract.Tests.ps1`（10 个 `It` 块：矩阵 + 场景 + 语法错放行/混淆拦截 + `-Force`/单引号/通用参数回归 + UTF-8/BOM/嵌套 ScriptBlock 回归，junction/标记预授权/可撤销性含专项）。改守卫必跑。
 
 ## 6. 已知边界
 

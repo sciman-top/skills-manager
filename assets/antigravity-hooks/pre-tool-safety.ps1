@@ -6,6 +6,20 @@
 # scripts/deploy-antigravity-hook.ps1 (-Check verifies parity, -Rollback
 # restores the newest .bak). Wire-up lives in ~/.gemini/config/hooks.json.
 #
+# v2.2 (2026-12-05). Changes vs v2.1:
+#   - Stop triggering false `unparseable-command` prompts on benign PowerShell
+#     syntax/quoting errors (e.g. `\"` inside nested `pwsh -Command "..."` or
+#     `node -e "..."`). Antigravity executes `run_command` via `pwsh.exe` using
+#     the exact same parser, so syntax-broken commands abort with ParserError
+#     without running any statement; deny/ask regexes still scan raw text, and
+#     unparseable commands containing obfuscation/encoding markers (`-enc`/
+#     `-EncodedCommand`/`FromBase64String`) or unparseable `cmd /c` nesting
+#     `pwsh`/`powershell` remain fail-closed (`force_ask`).
+#   - Fix `recursive-delete` regex so `-Force`, `-Filter`, `-ErrorAction`, and
+#     filename substrings like `foo-rf.txt` no longer match POSIX `rm -fr`.
+#   - Fix `Get-DeleteTargets` to handle single-quoted paths, comma-separated
+#     path lists, and value-taking common parameters (`-ErrorAction SilentlyContinue`).
+#   - Make `git-branch-force-delete` match case-sensitive `-D` only (not safe `-d`).
 # v2.1 (2026-12-04). Changes vs v2.0:
 #   - Read stdin and write stdout as raw UTF-8 bytes (stripping an optional
 #     UTF-8 BOM, fail-closed on invalid UTF-8). On Chinese Windows (CP936),
@@ -36,7 +50,7 @@
 # This guard is a confirmation aid, not a sandbox or a complete shell analyser.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$GuardVersion = '2.1-20261204'
+$GuardVersion = '2.2-20261205'
 # Testability seam: AG_GUARD_AUDIT_LOG redirects the audit stream (used by the
 # contract tests so runs do not pollute the real log).
 $AuditLog = if (-not [string]::IsNullOrWhiteSpace($env:AG_GUARD_AUDIT_LOG)) {
@@ -278,9 +292,10 @@ try {
     # Parse command syntax without evaluating it, unwrapping pwsh/cmd payloads.
     $commandsToInspect = [System.Collections.Generic.List[string]]::new()
     $pending = [System.Collections.Generic.Queue[object]]::new()
-    $pending.Enqueue(@{ Text = $cmd; Depth = 0 })
+    $pending.Enqueue(@{ Text = $cmd; Depth = 0; Source = 'root' })
     $opaqueWrapper = $false
     $unparseable = $false
+    $unparseableEvasion = $false
     $dynamicCall = $false
     while ($pending.Count -gt 0) {
         $entry = $pending.Dequeue()
@@ -289,11 +304,20 @@ try {
         $parseTokens = $null
         $parseErrors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseInput($entry.Text, [ref]$parseTokens, [ref]$parseErrors)
-        if ($parseErrors.Count -gt 0) { $unparseable = $true }
+        $hasParseErrors = $parseErrors.Count -gt 0
+        if ($hasParseErrors) {
+            $unparseable = $true
+            if ($entry.Text -match '(?i)(?:^|\s)-(?:encodedcommand|enc|ec)\b|\bFromBase64String\b') {
+                $unparseableEvasion = $true
+            }
+            elseif ($entry.Source -eq 'cmd' -and $entry.Text -match '(?i)\b(?:pwsh|powershell)(?:\.exe)?\b') {
+                $unparseableEvasion = $true
+            }
+        }
         foreach ($commandAst in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
             $commandsToInspect.Add($commandAst.Extent.Text)
             $elements = @($commandAst.CommandElements)
-            if ($elements.Count -gt 0) {
+            if (-not $hasParseErrors -and $elements.Count -gt 0) {
                 $first = $elements[0]
                 if ($first -is [System.Management.Automation.Language.VariableExpressionAst] -or
                     $first -is [System.Management.Automation.Language.ParenExpressionAst]) {
@@ -346,7 +370,8 @@ try {
                     # Unquoted cmd /c and pwsh -Command consume the remaining tokens.
                     $text += ' ' + (($elements[($i + 2)..($elements.Count - 1)] | ForEach-Object { $_.Extent.Text }) -join ' ')
                 }
-                $pending.Enqueue(@{ Text = $text; Depth = $entry.Depth + 1 })
+                $sourceKind = if ($isCmd) { 'cmd' } else { 'pwsh' }
+                $pending.Enqueue(@{ Text = $text; Depth = $entry.Depth + 1; Source = $sourceKind })
                 break
             }
         }
@@ -379,17 +404,24 @@ try {
         $result = @{ Confident = $true; Targets = @() }
         $ms = [regex]::Matches($Text, '(?i)(?:^|[;&|\r\n(]\s*)(?:Remove-Item|ri|del|erase|rd|rmdir|rm)\b(?<args>[^\r\n;&|]*)')
         if ($ms.Count -eq 0) { $result.Confident = $false; return $result }
+        $valueParams = '^(?i:-(?:erroraction|ea|warningaction|wa|informationaction|ia|progressaction|errorvariable|ev|warningvariable|wv|informationvariable|iv|outvariable|ov|outbuffer|ob|pipelinevariable|pv|credential))$'
         foreach ($m in $ms) {
             $argstr = $m.Groups['args'].Value
-            $tokens = [regex]::Matches($argstr, '"[^"]*"|[^\s]+') | ForEach-Object { $_.Value.Trim('"') }
-            foreach ($tok in $tokens) {
+            $tokens = @([regex]::Matches($argstr, '''[^'']*''|"[^"]*"|[^\s,]+') | ForEach-Object { $_.Value.Trim().TrimEnd(',') })
+            $skipNext = $false
+            foreach ($rawTok in $tokens) {
+                if ($skipNext) { $skipNext = $false; continue }
+                $isSingleQuoted = $rawTok.StartsWith("'") -and $rawTok.EndsWith("'") -and $rawTok.Length -ge 2
+                $tok = if ($isSingleQuoted) { $rawTok.Substring(1, $rawTok.Length - 2) } else { $rawTok.Trim('"') }
+                if ([string]::IsNullOrWhiteSpace($tok)) { continue }
                 if ($tok -match '^(?i:-path|-literalpath)$') { continue }
+                if ($tok -match $valueParams) { $skipNext = $true; continue }
                 if ($tok.StartsWith('-') -or $tok -match '^/[a-z]') {
                     if ($tok -match '^(?i:-include|-exclude|-filter|--%)') { $result.Confident = $false }
                     continue
                 }
                 if ($tok -match '[*?]') { $result.Confident = $false; continue }
-                $staticTok = Expand-StaticToken -Token $tok
+                $staticTok = if ($isSingleQuoted) { $tok } else { Expand-StaticToken -Token $tok }
                 if (-not $staticTok) { $result.Confident = $false; continue }
                 $rp = Resolve-RealPath -PathValue $staticTok -Base $Base
                 if (-not $rp) { $result.Confident = $false; continue }
@@ -401,11 +433,11 @@ try {
 
     # 3. Destructive shell / git variants -> confirmation unless safely scoped.
     $askPatterns = @(
-        @{ Name = 'recursive-delete'; Regex = '(?i)(?:^|[;&|\r\n]\s*)(?:Remove-Item|ri|del|erase|rd|rmdir|rm)\b[^\r\n;&|]*(?:-Recurse\b|-r\b|/s\b|-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r)' },
+        @{ Name = 'recursive-delete'; Regex = '(?i)(?:^|[;&|\r\n]\s*)(?:Remove-Item|ri|del|erase|rd|rmdir|rm)\b[^\r\n;&|]*\s(?:-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?\b|--recursive\b|/s\b|-[fivxd]*r[fivxd]*\b)' },
         @{ Name = 'git-force-push'; Regex = '(?i)\bgit(?:\.exe)?\b[^\r\n;&|]*\bpush\b[^\r\n;&|]*(?:--force\b|--force-with-lease\b|-f\b)' },
         @{ Name = 'git-reset-hard'; Regex = '(?i)\bgit(?:\.exe)?\b[^\r\n;&|]*\breset\b[^\r\n;&|]*--hard\b' },
         @{ Name = 'git-clean-force'; Regex = '(?i)\bgit(?:\.exe)?\b[^\r\n;&|]*\bclean\b[^\r\n;&|]*-[a-zA-Z]*f' },
-        @{ Name = 'git-branch-force-delete'; Regex = '(?i)\bgit(?:\.exe)?\b[^\r\n;&|]*\bbranch\b[^\r\n;&|]*-D\b' },
+        @{ Name = 'git-branch-force-delete'; Regex = '(?i)\bgit(?:\.exe)?\b[^\r\n;&|]*\bbranch\b[^\r\n;&|]*\s(?-i:-D)\b' },
         @{ Name = 'git-discard-worktree'; Regex = '(?i)\bgit(?:\.exe)?\b[^\r\n;&|]*\bcheckout\b[^\r\n;&|]*--\s+(?:\.|\*)' },
         @{ Name = 'invoke-expression'; Regex = '(?i)\b(invoke-expression|iex)\b' },
         @{ Name = 'web-cradle'; Regex = '(?i)(downloadstring|downloadfile|(?:curl|wget|invoke-webrequest|invoke-restmethod|iwr)\b[^\r\n;&|]*\|\s*(?:invoke-expression|iex|sh|bash|pwsh|powershell)\b)' },
@@ -460,17 +492,19 @@ try {
     if ($dynamicCall) {
         Emit-Decision -Decision 'force_ask' -Rules @('dynamic-invocation') -Reason 'Dynamic command invocation (& $var) could not be resolved statically; requires confirmation.'
     }
-    if ($unparseable) {
-        Emit-Decision -Decision 'force_ask' -Rules @('unparseable-command') -Reason 'Command text could not be fully parsed; requires confirmation.'
+    if ($unparseableEvasion) {
+        Emit-Decision -Decision 'force_ask' -Rules @('unparseable-command') -Reason 'Command text could not be fully parsed and contains encoded/nested shell markers; requires confirmation.'
     }
     if ($opaqueWrapper) {
         Emit-Decision -Decision 'force_ask' -Rules @('opaque-wrapper') -Reason 'Shell wrapper payload could not be inspected statically; requires confirmation.'
     }
 
     if ($downgrades.Count -gt 0) {
-        Emit-Decision -Decision 'allow' -Rules $downgrades -Note 'scoped-downgrade'
+        $dgNote = if ($unparseable) { 'scoped-downgrade;unparseable-passthrough' } else { 'scoped-downgrade' }
+        Emit-Decision -Decision 'allow' -Rules $downgrades -Note $dgNote
     }
-    Emit-Decision -Decision 'allow' -Note 'no-match'
+    $allowNote = if ($unparseable) { 'unparseable-passthrough' } else { 'no-match' }
+    Emit-Decision -Decision 'allow' -Note $allowNote
 }
 catch {
     $msg = $_.Exception.Message
