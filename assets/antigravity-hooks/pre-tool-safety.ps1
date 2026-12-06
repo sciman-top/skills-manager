@@ -6,6 +6,14 @@
 # scripts/deploy-antigravity-hook.ps1 (-Check verifies parity, -Rollback
 # restores the newest .bak). Wire-up lives in ~/.gemini/config/hooks.json.
 #
+# v2.3 (2026-12-06). Changes vs v2.2:
+#   - Add local user allowlist (~/.gemini/config/hooks/guard-allowlist.txt,
+#     overridable via AG_GUARD_ALLOWLIST for tests). Because Antigravity disables
+#     UI options 2/3 ("Always Allow") on `force_ask` decisions and `ask` is
+#     silently bypassed by global `command(*)`, this provides a controlled
+#     permanent-allow channel for exact commands (or explicit `regex:` patterns).
+#     Evaluated ONLY right before `force_ask` (zero I/O on normal allow, and
+#     NEVER overrides catastrophic `deny`).
 # v2.2 (2026-12-05). Changes vs v2.1:
 #   - Stop triggering false `unparseable-command` prompts on benign PowerShell
 #     syntax/quoting errors (e.g. `\"` inside nested `pwsh -Command "..."` or
@@ -50,13 +58,18 @@
 # This guard is a confirmation aid, not a sandbox or a complete shell analyser.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$GuardVersion = '2.2-20261205'
-# Testability seam: AG_GUARD_AUDIT_LOG redirects the audit stream (used by the
-# contract tests so runs do not pollute the real log).
+$GuardVersion = '2.3-20261206'
+# Testability seams: AG_GUARD_AUDIT_LOG and AG_GUARD_ALLOWLIST redirect local
+# state files (used by contract tests so runs do not touch real user files).
 $AuditLog = if (-not [string]::IsNullOrWhiteSpace($env:AG_GUARD_AUDIT_LOG)) {
     $env:AG_GUARD_AUDIT_LOG
 } else {
     Join-Path $HOME '.gemini\config\hooks\guard-audit.jsonl'
+}
+$AllowlistPath = if (-not [string]::IsNullOrWhiteSpace($env:AG_GUARD_ALLOWLIST)) {
+    $env:AG_GUARD_ALLOWLIST
+} else {
+    Join-Path $HOME '.gemini\config\hooks\guard-allowlist.txt'
 }
 $script:AuditCmd = ''
 $script:AuditCwd = ''
@@ -112,6 +125,58 @@ function Emit-Decision {
     $stdout.Write($outBytes, 0, $outBytes.Length)
     $stdout.Flush()
     exit 0
+}
+
+function Test-UserAllowlist {
+    param([string]$Command)
+    if ([string]::IsNullOrWhiteSpace($Command) -or [string]::IsNullOrWhiteSpace($AllowlistPath)) { return $null }
+    if (-not (Test-Path -LiteralPath $AllowlistPath -PathType Leaf)) { return $null }
+    try {
+        $lines = [IO.File]::ReadAllLines($AllowlistPath, [Text.UTF8Encoding]::new($false))
+    } catch {
+        return $null
+    }
+    $normCmd = ($Command -replace '\s+', ' ').Trim()
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        $raw = $lines[$i].Trim()
+        if ([string]::IsNullOrWhiteSpace($raw) -or $raw.StartsWith('#')) { continue }
+        $lineNo = $i + 1
+        if ($raw.StartsWith('regex:', [StringComparison]::OrdinalIgnoreCase)) {
+            $pattern = $raw.Substring(6).Trim()
+            if ([string]::IsNullOrWhiteSpace($pattern)) { continue }
+            try {
+                if ([regex]::IsMatch($Command, $pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase, [TimeSpan]::FromMilliseconds(100))) {
+                    return ("regex:L{0}" -f $lineNo)
+                }
+            } catch { continue }
+        } else {
+            $expected = if ($raw.StartsWith('exact:', [StringComparison]::OrdinalIgnoreCase)) {
+                $raw.Substring(6)
+            } else {
+                $raw
+            }
+            $normExpected = ($expected -replace '\s+', ' ').Trim()
+            if (-not [string]::IsNullOrWhiteSpace($normExpected) -and
+                [string]::Equals($normCmd, $normExpected, [StringComparison]::OrdinalIgnoreCase)) {
+                return ("exact:L{0}" -f $lineNo)
+            }
+        }
+    }
+    return $null
+}
+
+function Emit-ForceAskOrAllowlist {
+    param(
+        [Parameter(Mandatory = $true)][string]$RuleName,
+        [Parameter(Mandatory = $true)][string]$Reason,
+        [Parameter(Mandatory = $true)][string]$Command
+    )
+    $matchTag = Test-UserAllowlist -Command $Command
+    if ($matchTag) {
+        Emit-Decision -Decision 'allow' -Rules @($RuleName) -Note ("allowlist:{0}" -f $matchTag)
+    }
+    $hint = ' (To permanently allow this exact command, add it to ~/.gemini/config/hooks/guard-allowlist.txt)'
+    Emit-Decision -Decision 'force_ask' -Rules @($RuleName) -Reason ($Reason + $hint)
 }
 
 # ---------- path resolution (reparse-safe) ----------
@@ -486,17 +551,17 @@ try {
         if ($finalRule) { break }
     }
     if ($finalRule) {
-        Emit-Decision -Decision 'force_ask' -Rules @($finalRule) -Reason ("Destructive command detected by PreToolUse guard ({0}); requires confirmation." -f $finalRule)
+        Emit-ForceAskOrAllowlist -RuleName $finalRule -Reason ("Destructive command detected by PreToolUse guard ({0}); requires confirmation." -f $finalRule) -Command $cmd
     }
 
     if ($dynamicCall) {
-        Emit-Decision -Decision 'force_ask' -Rules @('dynamic-invocation') -Reason 'Dynamic command invocation (& $var) could not be resolved statically; requires confirmation.'
+        Emit-ForceAskOrAllowlist -RuleName 'dynamic-invocation' -Reason 'Dynamic command invocation (& $var) could not be resolved statically; requires confirmation.' -Command $cmd
     }
     if ($unparseableEvasion) {
-        Emit-Decision -Decision 'force_ask' -Rules @('unparseable-command') -Reason 'Command text could not be fully parsed and contains encoded/nested shell markers; requires confirmation.'
+        Emit-ForceAskOrAllowlist -RuleName 'unparseable-command' -Reason 'Command text could not be fully parsed and contains encoded/nested shell markers; requires confirmation.' -Command $cmd
     }
     if ($opaqueWrapper) {
-        Emit-Decision -Decision 'force_ask' -Rules @('opaque-wrapper') -Reason 'Shell wrapper payload could not be inspected statically; requires confirmation.'
+        Emit-ForceAskOrAllowlist -RuleName 'opaque-wrapper' -Reason 'Shell wrapper payload could not be inspected statically; requires confirmation.' -Command $cmd
     }
 
     if ($downgrades.Count -gt 0) {
