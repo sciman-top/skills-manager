@@ -6,6 +6,11 @@
 # scripts/deploy-antigravity-hook.ps1 (-Check verifies parity, -Rollback
 # restores the newest .bak). Wire-up lives in ~/.gemini/config/hooks.json.
 #
+# v2.4 (2026-12-06). Changes vs v2.3:
+#   - Downgrade all `force_ask` decisions to cache-respecting `ask` (Plan B:
+#     keep catastrophic `deny` hard blocks and full audit logging, stop forcing
+#     non-rememberable confirmation dialogs under global `command(*)` grants;
+#     when `command(*)` is not granted, `ask` allows UI Always-Allow options 2/3).
 # v2.3 (2026-12-06). Changes vs v2.2:
 #   - Add local user allowlist (~/.gemini/config/hooks/guard-allowlist.txt,
 #     overridable via AG_GUARD_ALLOWLIST for tests). Because Antigravity disables
@@ -58,7 +63,7 @@
 # This guard is a confirmation aid, not a sandbox or a complete shell analyser.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$GuardVersion = '2.3-20261206'
+$GuardVersion = '2.4-20261206'
 # Testability seams: AG_GUARD_AUDIT_LOG and AG_GUARD_ALLOWLIST redirect local
 # state files (used by contract tests so runs do not touch real user files).
 $AuditLog = if (-not [string]::IsNullOrWhiteSpace($env:AG_GUARD_AUDIT_LOG)) {
@@ -176,7 +181,7 @@ function Emit-ForceAskOrAllowlist {
         Emit-Decision -Decision 'allow' -Rules @($RuleName) -Note ("allowlist:{0}" -f $matchTag)
     }
     $hint = ' (To permanently allow this exact command, add it to ~/.gemini/config/hooks/guard-allowlist.txt)'
-    Emit-Decision -Decision 'force_ask' -Rules @($RuleName) -Reason ($Reason + $hint)
+    Emit-Decision -Decision 'ask' -Rules @($RuleName) -Reason ($Reason + $hint)
 }
 
 # ---------- path resolution (reparse-safe) ----------
@@ -305,7 +310,7 @@ try {
         $rawInput = Read-Utf8Stdin
     } catch {
         $errType = $_.Exception.GetType().Name
-        Emit-Decision -Decision 'force_ask' -Rules @('payload-parse-error') -Note ("stdin-decode:{0}" -f $errType) -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
+        Emit-Decision -Decision 'ask' -Rules @('payload-parse-error') -Note ("stdin-decode:{0}" -f $errType) -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
     }
     if ([string]::IsNullOrWhiteSpace($rawInput)) {
         Emit-Decision -Decision 'allow' -Note 'empty-stdin'
@@ -314,7 +319,7 @@ try {
         $payload = $rawInput | ConvertFrom-Json -Depth 30 -ErrorAction Stop
     } catch {
         $errType = $_.Exception.GetType().Name
-        Emit-Decision -Decision 'force_ask' -Rules @('payload-parse-error') -Note ("json-parse:{0}" -f $errType) -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
+        Emit-Decision -Decision 'ask' -Rules @('payload-parse-error') -Note ("json-parse:{0}" -f $errType) -Reason 'Safety guard could not parse PreToolUse payload; requires confirmation.'
     }
 
     $toolName = ''
@@ -574,5 +579,5 @@ try {
 catch {
     $msg = $_.Exception.Message
     if ($msg -and $msg.Length -gt 160) { $msg = $msg.Substring(0, 160) }
-    Emit-Decision -Decision 'force_ask' -Rules @('guard-error') -Reason ("Safety guard internal error ({0}); requires confirmation." -f $msg)
+    Emit-Decision -Decision 'ask' -Rules @('guard-error') -Reason ("Safety guard internal error ({0}); requires confirmation." -f $msg)
 }
