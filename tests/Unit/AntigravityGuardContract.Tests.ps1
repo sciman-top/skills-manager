@@ -1,4 +1,4 @@
-# Contract tests for the Antigravity PreToolUse safety guard
+﻿# Contract tests for the Antigravity PreToolUse safety guard
 # (assets/antigravity-hooks/pre-tool-safety.ps1). Each case feeds a synthetic
 # PreToolUse payload to a fresh child pwsh via a UTF-8 file (direct piping
 # transcodes through the ANSI code page on Chinese Windows and corrupts
@@ -11,9 +11,11 @@ BeforeAll {
     $script:Hook = Join-Path $script:RepoRoot 'assets\antigravity-hooks\pre-tool-safety.ps1'
     $script:IsWindowsPlatform = [Environment]::OSVersion.Platform -eq 'Win32NT'
 
-    # Keep test decisions out of the real audit log.
+    # Keep test decisions isolated from real audit log and user allowlist.
     $script:TestAuditLog = Join-Path ([IO.Path]::GetTempPath()) ('ag-guard-audit-' + [guid]::NewGuid().ToString('N') + '.jsonl')
+    $script:TestAllowlist = Join-Path ([IO.Path]::GetTempPath()) ('ag-guard-allowlist-' + [guid]::NewGuid().ToString('N') + '.txt')
     $env:AG_GUARD_AUDIT_LOG = $script:TestAuditLog
+    $env:AG_GUARD_ALLOWLIST = $script:TestAllowlist
 
     # Fixtures. The scratch fixture sits under TEMP (a real scratch root); the
     # marker fixture deliberately sits OUTSIDE all scratch roots so the marker
@@ -160,7 +162,9 @@ AfterAll {
         if ($d -and (Test-Path -LiteralPath $d)) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }
     if ($script:TestAuditLog) { Remove-Item -LiteralPath $script:TestAuditLog -ErrorAction SilentlyContinue }
+    if ($script:TestAllowlist) { Remove-Item -LiteralPath $script:TestAllowlist -ErrorAction SilentlyContinue }
     Remove-Item Env:AG_GUARD_AUDIT_LOG -ErrorAction SilentlyContinue
+    Remove-Item Env:AG_GUARD_ALLOWLIST -ErrorAction SilentlyContinue
 }
 
 Describe 'Antigravity PreToolUse guard contract' {
@@ -240,5 +244,52 @@ Describe 'Antigravity PreToolUse guard contract' {
         $auditLines = Get-Content -LiteralPath $script:TestAuditLog -Encoding UTF8
         $lastEntry = $auditLines[-1] | ConvertFrom-Json
         $lastEntry.rules | Should -Contain 'payload-parse-error'
+    }
+
+    It 'supports local user allowlist for force_ask without bypassing catastrophic deny' {
+        $installCmd = 'pwsh -NoProfile -Command "irm https://antigravity.google/cli/install.ps1 | iex"'
+        try {
+            # Without allowlist, hits force_ask and points user to guard-allowlist.txt.
+            $before = Invoke-GuardResult (New-GuardPayload $installCmd $script:RepoRoot)
+            $before.decision | Should -Be 'force_ask'
+            $before.reason | Should -Match 'guard-allowlist\.txt'
+
+            # Write exact, prefixed exact, regex, invalid regex, and a deny attempt.
+            @(
+                '# user local allowlist'
+                $installCmd
+                'exact:git branch -D temp-branch'
+                'regex:^pwsh -NoProfile -Command "\$dshCmd = '
+                'regex:[invalid-unclosed'
+                'rm -rf /'
+            ) | Set-Content -LiteralPath $script:TestAllowlist -Encoding UTF8
+
+            # Exact match allows (including collapsed whitespace / case-insensitivity).
+            $allowed = Invoke-GuardResult (New-GuardPayload $installCmd $script:RepoRoot)
+            $allowed.decision | Should -Be 'allow'
+            $auditLines = Get-Content -LiteralPath $script:TestAuditLog -Encoding UTF8
+            ($auditLines[-1] | ConvertFrom-Json).note | Should -Be 'allowlist:exact:L2'
+
+            (Invoke-GuardResult (New-GuardPayload 'git   branch  -D  temp-branch' $script:RepoRoot)).decision | Should -Be 'allow'
+
+            # Appended chained command must NOT match exact allowlist.
+            (Invoke-GuardResult (New-GuardPayload ($installCmd + '; git reset --hard') $script:RepoRoot)).decision | Should -Be 'force_ask'
+
+            # Regex entry allows matching dynamic invocation; invalid regex is safely ignored.
+            $dshCmd = 'pwsh -NoProfile -Command "$dshCmd = ''dsh.cmd''; & $dshCmd --version"'
+            $dshRes = Invoke-GuardResult (New-GuardPayload $dshCmd $script:RepoRoot)
+            $dshRes.decision | Should -Be 'allow'
+            $auditLines = Get-Content -LiteralPath $script:TestAuditLog -Encoding UTF8
+            ($auditLines[-1] | ConvertFrom-Json).note | Should -Be 'allowlist:regex:L4'
+
+            # Catastrophic deny is NEVER bypassed by allowlist.
+            (Invoke-GuardResult (New-GuardPayload 'rm -rf /' $script:RepoRoot)).decision | Should -Be 'deny'
+
+            # Removing allowlist immediately restores force_ask.
+            Remove-Item -LiteralPath $script:TestAllowlist -Force
+            (Invoke-GuardResult (New-GuardPayload $installCmd $script:RepoRoot)).decision | Should -Be 'force_ask'
+        } finally {
+            Remove-Item -LiteralPath $script:TestAllowlist -ErrorAction SilentlyContinue
+        }
     }
 }

@@ -1,6 +1,6 @@
 # Antigravity 命令安全守卫（PreToolUse guard）
 
-**状态**: v2.2（2026-12-05 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
+**状态**: v2.3（2026-12-06 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
 
 ## 1. 它是什么
 
@@ -21,9 +21,14 @@ Antigravity（Google agent IDE）在 Windows 上的 `PreToolUse` hook（`~/.gemi
 
 官方语义：hook `allow` 只是"委托默认策略"，**不压制原生 ask 规则**（rules always take precedence）。因此 2026-12-03 起原生 `globalPermissionGrants.ask` 收窄为 1 条（`git push --force` 兜底），9 条关键词 ask regex（git reset --hard / Remove-Item -Recurse 等）移除——这些类别由 hook 按上下文接管；`deny` 4 条灾难命令保留。回滚见 §5。
 
-## 4. 审计
+## 4. 本地白名单与审计
 
-每次判定追加 JSONL 到 `~/.gemini/config/hooks/guard-audit.jsonl`（5MB 轮转 `.old`），含时间戳、守卫版本、规则名、截断命令、cwd；写失败不影响判定。测试可用 `AG_GUARD_AUDIT_LOG` 环境变量重定向。
+- **本地用户白名单**：`~/.gemini/config/hooks/guard-allowlist.txt`（测试可用 `AG_GUARD_ALLOWLIST` 重定向）。因 `command(*)` 权限下 Antigravity 会禁用 `force_ask` 弹窗的选项 2/3（始终允许），可通过该文件永久放行指定命令：
+  - 空行与 `#` 开头注释行忽略；
+  - 普通行或 `exact:<cmd>`：归一化空白后与完整命令精确匹配（防拼接追加恶意命令绕过）；
+  - `regex:<pattern>`：对完整命令做正则匹配（建议用 `^...$` 锚定；非法正则自动忽略）；
+  - **永不绕过 `deny` 灾难硬阻断**；命中时审计日志记 `note: "allowlist:<kind>:L<line>"`，删行即撤销。
+- **审计**：每次判定追加 JSONL 到 `~/.gemini/config/hooks/guard-audit.jsonl`（5MB 轮转 `.old`），含时间戳、守卫版本、规则名、截断命令、cwd；写失败不影响判定。测试可用 `AG_GUARD_AUDIT_LOG` 环境变量重定向。
 
 ## 5. 部署与回滚
 
@@ -38,7 +43,7 @@ pwsh -File scripts/deploy-antigravity-hook.ps1 -Rollback
 
 - 一键全关：`~/.gemini/config/hooks.json` 的 `safety-guard` 加 `"enabled": false`（官方开关）。
 - config.json ask 收窄回滚：恢复 `~/.gemini/config/config.json.bak-20261203-guard-v2`（需关闭 AG 后写，language_server 运行中会覆写），或 Settings UI 逐条加回。
-- 契约测试：`tests/run.ps1 -TestPath tests/Unit/AntigravityGuardContract.Tests.ps1`（10 个 `It` 块：矩阵 + 场景 + 语法错放行/混淆拦截 + `-Force`/单引号/通用参数回归 + UTF-8/BOM/嵌套 ScriptBlock 回归，junction/标记预授权/可撤销性含专项）。改守卫必跑。
+- 契约测试：`tests/run.ps1 -TestPath tests/Unit/AntigravityGuardContract.Tests.ps1`（11 个 `It` 块：矩阵 + 场景 + 语法错放行/混淆拦截 + `-Force`/单引号/通用参数回归 + UTF-8/BOM/嵌套 ScriptBlock 回归 + 本地白名单与 `deny` 不可绕过回归，junction/标记预授权/可撤销性含专项）。改守卫必跑。
 
 ## 6. 已知边界
 
