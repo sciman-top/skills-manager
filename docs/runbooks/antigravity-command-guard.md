@@ -1,10 +1,10 @@
 # Antigravity 命令安全守卫（PreToolUse guard）
 
-**状态**: v2.3（2026-12-06 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
+**状态**: v2.4（2026-12-06 更新） | **真源**: [assets/antigravity-hooks/pre-tool-safety.ps1](../../assets/antigravity-hooks/pre-tool-safety.ps1) | **部署**: [scripts/deploy-antigravity-hook.ps1](../../scripts/deploy-antigravity-hook.ps1)
 
 ## 1. 它是什么
 
-Antigravity（Google agent IDE）在 Windows 上的 `PreToolUse` hook（`~/.gemini/config/hooks.json` 的 `safety-guard` 项，matcher=`run_command`），用 PowerShell 7 AST 静态分析每条 `run_command`，输出 `allow/deny/force_ask` 决策。存在理由：AG 原生权限规则在 Windows 上对不可解析命令仅 exact 匹配（官方 /docs/permissions），多行 pwsh 载荷正则闸失效；本 hook 是唯一的确定性闸门。判定是纯静态分析，从不执行被检命令。
+Antigravity（Google agent IDE）在 Windows 上的 `PreToolUse` hook（`~/.gemini/config/hooks.json` 的 `safety-guard` 项，matcher=`run_command`），用 PowerShell 7 AST 静态分析每条 `run_command`，输出 `allow/deny/ask` 决策。存在理由：AG 原生权限规则在 Windows 上对不可解析命令仅 exact 匹配（官方 /docs/permissions），多行 pwsh 载荷正则闸失效；本 hook 保留多行/编码嵌套灾难命令的确定性 `deny` 闸门与完整审计。判定是纯静态分析，从不执行被检命令。
 
 ## 2. 分级机制（v2）
 
@@ -12,8 +12,8 @@ Antigravity（Google agent IDE）在 Windows 上的 `PreToolUse` hook（`~/.gemi
 |---|---|---|
 | 灾难 | `deny`（硬拦） | diskpart、format 盘符、rm -rf 根目录 |
 | 作用域内降级 | `allow`（审计后放行） | git 破坏类（reset --hard/clean -f/branch -D/checkout -- .，`git push --force` 永不降级）与递归删除，仅当：cwd/`-C` 目标/删除目标全部落在 **scratch 作用域**（`$env:TEMP`、`~/.gemini/antigravity/brain`、`~/.gemini/antigravity/scratch`、含 `.ag-scratch-authorized` 标记的目录）；或删除目标是 **workspace 内构建构件**（node_modules/dist/__pycache__ 等 18 类） |
-| 危险 | `force_ask`（无视 Always-Allow 缓存必弹） | 作用域外的 git 破坏类、递归删除、force push、iex/`& $var` 动态调用、curl|bash 式 cradle、HKLM/HKU 注册表写、sc config/delete、schtasks 写、shutdown/bcdedit、Machine 级 execution-policy |
-| 不可静态分析 | `force_ask`（fail-closed） | 嵌套>4 的 wrapper、不可解码的 EncodedCommand、动态调用、守卫内部异常、payload 损坏，以及含编码/混淆标记（`-EncodedCommand`/`-enc`/`-ec`/`FromBase64String`）或 `cmd /c` 嵌套 `pwsh` 的不可解析命令；无危险/混淆标记的普通 PowerShell 语法/引号错误放行并记录 `unparseable-passthrough`（交宿主 `pwsh.exe` 自身直接报 `ParserError` 退出，避免无意义的确认弹窗） |
+| 危险 | `ask`（尊重 Always-Allow 缓存；全局 `command(*)` 下不再弹窗，关闭 `command(*)` 时可选选项 2/3） | 作用域外的 git 破坏类、递归删除、force push、iex/`& $var` 动态调用、curl|bash 式 cradle、HKLM/HKU 注册表写、sc config/delete、schtasks 写、shutdown/bcdedit、Machine 级 execution-policy |
+| 不可静态分析 | `ask`（尊重 Always-Allow 缓存） | 嵌套>4 的 wrapper、不可解码的 EncodedCommand、动态调用、守卫内部异常、payload 损坏，以及含编码/混淆标记（`-EncodedCommand`/`-enc`/`-ec`/`FromBase64String`）或 `cmd /c` 嵌套 `pwsh` 的不可解析命令；无危险/混淆标记的普通 PowerShell 语法/引号错误放行并记录 `unparseable-passthrough`（交宿主 `pwsh.exe` 自身直接报 `ParserError` 退出，避免无意义的确认弹窗） |
 
 路径判定前先做 reparse 解析（junction/symlink 逐级 ResolveLinkTarget），junction 指向正式仓时不会被 scratch 前缀匹配骗过（契约测试有专例）。
 
@@ -23,7 +23,7 @@ Antigravity（Google agent IDE）在 Windows 上的 `PreToolUse` hook（`~/.gemi
 
 ## 4. 本地白名单与审计
 
-- **本地用户白名单**：`~/.gemini/config/hooks/guard-allowlist.txt`（测试可用 `AG_GUARD_ALLOWLIST` 重定向）。因 `command(*)` 权限下 Antigravity 会禁用 `force_ask` 弹窗的选项 2/3（始终允许），可通过该文件永久放行指定命令：
+- **本地用户白名单**：`~/.gemini/config/hooks/guard-allowlist.txt`（测试可用 `AG_GUARD_ALLOWLIST` 重定向）。在未开启 `command(*)` 时可用于提前放行指定命令（v2.4 起全局 `command(*)` 下 `ask` 已直接放行）：
   - 空行与 `#` 开头注释行忽略；
   - 普通行或 `exact:<cmd>`：归一化空白后与完整命令精确匹配（防拼接追加恶意命令绕过）；
   - `regex:<pattern>`：对完整命令做正则匹配（建议用 `^...$` 锚定；非法正则自动忽略）；
@@ -47,7 +47,7 @@ pwsh -File scripts/deploy-antigravity-hook.ps1 -Rollback
 
 ## 6. 已知边界
 
-- stdin/stdout 采用原始 UTF-8 字节读写（忽略 Windows 控制台 CP936 代码页、剥离可选 UTF-8 BOM；非法 UTF-8 字节仍 fail-closed 返回 `force_ask` 并记录 `payload-parse-error`）。
+- stdin/stdout 采用原始 UTF-8 字节读写（忽略 Windows 控制台 CP936 代码页、剥离可选 UTF-8 BOM；非法 UTF-8 字节返回 `ask` 并记录 `payload-parse-error`）。
 
 - MSYS 风格路径（`/c/Users/...`）作删除目标时不参与降级（保守方向=仍弹窗）；git 内部状态（reflog 可恢复性）无法静态判定，用作用域≈可抛弃性近似。
 - `.ag-scratch-authorized` 是显式预授权通道：内容建议写日期+用途，删文件即撤销。
