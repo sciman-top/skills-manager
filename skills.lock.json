@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": "2026-12-04T12:01:26.1098995Z",
+  "generated_at": "2026-12-11T12:54:35.8353186Z",
   "vendors": [
     {
       "name": "agent-skills-2",
@@ -12,7 +12,7 @@
       "name": "anthropics-skills",
       "repo": "https://github.com/anthropics/skills.git",
       "ref": "main",
-      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6"
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0"
     },
     {
       "name": "superpowers",
@@ -47,7 +47,7 @@
       "ref": "main",
       "skill": "data\\skills\\data-visualization",
       "sparse": false,
-      "commit": "93a4bd1e3f6d2fcdb8a826e036fe4a2c2fa006c6"
+      "commit": "ac1fedc80c3113d3e2dee55b7c5a17ff887d0c25"
     },
     {
       "name": "domain-modeling",
@@ -56,7 +56,7 @@
       "ref": "main",
       "skill": "skills\\engineering\\domain-modeling",
       "sparse": true,
-      "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1"
+      "commit": "5bcbabacf49c8158152a05ce361e0b5b846dd888"
     },
     {
       "name": "dotnet-backend-patterns",
@@ -74,7 +74,7 @@
       "ref": "master",
       "skill": "drawio-diagram-forge",
       "sparse": false,
-      "commit": "c58b407860405ef23ee6a27c027ce029168b15f1"
+      "commit": "46a4d4915c24e31d8e08e0b143c68ab7173827ec"
     },
     {
       "name": "gh-fix-ci",
@@ -92,7 +92,7 @@
       "ref": "main",
       "skill": "skills\\productivity\\grilling",
       "sparse": true,
-      "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1"
+      "commit": "5bcbabacf49c8158152a05ce361e0b5b846dd888"
     },
     {
       "name": "mcp-cli",
@@ -101,7 +101,7 @@
       "ref": "main",
       "skill": "skills\\mcp-cli",
       "sparse": true,
-      "commit": "43a11657b19afaa96568f4736a14f80583b8f583"
+      "commit": "661f6a79af554bc8dde726805b757a35b3a6224a"
     },
     {
       "name": "microsoft-code-reference",
@@ -128,7 +128,7 @@
       "ref": "main",
       "skill": "skills\\engineering\\research",
       "sparse": true,
-      "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1"
+      "commit": "5bcbabacf49c8158152a05ce361e0b5b846dd888"
     },
     {
       "name": "windows-desktop-e2e",
