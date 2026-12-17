@@ -2,12 +2,12 @@
 
 **定位**：在一台新电脑（或重置后的机器）上复现本机全部宿主配置：提示词（全局规则 + 项目契约）、记忆、技能、MCP、插件与凭据。分发形态是「资料包 + 提示词」：资料包 = 私用全量快照 + 非受管面离线包；提示词 = §6 的迁移提示词，发给新机首个 AI 会话执行。
 **边界**：本篇管冷启动整机复现；两台机器间的日常增量同步见 [dual-machine-rule-sync.md](dual-machine-rule-sync.md)；交付物格式见 [INSTALLATION_AND_MIGRATION.md](../INSTALLATION_AND_MIGRATION.md)。规则投影细节（plan/apply/回滚）与 host_loaded 探针方法复用 dual-machine-rule-sync.md §3–§4，本篇不复制为第二真源。
-**核实日期**：2026-11-30（按当前源码与本机配置复核；钉值随宿主版本与账号状态演进，使用前逐项核对）。
+**核实日期**：2026-12-17（按当前源码与本机实测复核；钉值随宿主版本与账号状态演进，使用前逐项核对）。
 
 ## 1. 不可逾越的红线
 - 宿主目录（`~/.codex`、`~/.claude`、`~/.zcode`、`~/.gemini`、`~/.workbuddy-ai`、`~/.dsh`）禁止整目录手拷：提示词与技能必须经受管投影（`global-rules-apply`、`构建生效`），保住 receipt/回滚链与预算校验。快照"不自动覆盖宿主已生效全局规则"是有意设计。
 - 快照与 `MIGRATION-MCP-CREDENTIALS.json` 是明文凭据：只走局域网直拷/U 盘，禁公共网盘、公共 Release、任何云同步。
-- 网络层先行：v2rayN 沿用旧机同一出口节点，不换出口/UA；live 探测失败 fail-closed 不重试；敏感账号（WorkBuddy/Antigravity/ChatGPT）双机并发活跃前先确认并存策略。
+- 网络与凭据隔离先行：v2rayN 沿用旧机同一固定出口节点（禁负载均衡/自动切节点、阻断 UDP/443 QUIC），不换出口/UA；`NO_PROXY`、Windows `ProxyOverride` 与 v2rayN `SystemProxyExceptions` 显式放行国内 AI 域名（`trae.cn / marscode.cn / volces.com / bigmodel.cn / zhipuai.cn / workbuddy / codebuddy`）；用户级环境变量禁放通用 `GEMINI_API_KEY` / `OPENAI_BASE_URL`（项目私有 Key 用专属变量名如 `PHYSICSVIZLAB_GEMINI_API_KEY` 隔离）；live 探测失败 fail-closed 不重试；两台电脑同出口**轮流**使用同一海外 OAuth 账号时各自原生登录、不互拷 Token 文件，禁止双机并发活跃。
 - `audit-targets.local.json` 是本机覆盖，永不提交、永不同步；新机按实际路径编写覆盖后再扫描，扫描不会自动发现目录或生成该文件。
 
 ## 2. 旧机装配资料包
@@ -35,8 +35,8 @@
 | 宿主 | 手工项 |
 | --- | --- |
 | zcode | App + login；`~/.zcode/cli/config.json` 对齐 `plugins.enabledPlugins`（android-emulator=false、computer-use=false，2026-11-30 实勘）与 mcp.servers（不在 skills.json 管辖）；memory 走 §4.5 |
-| codex | 安装 + apikey auth；`config.toml` 仅受管 skill/MCP 片段由投影维护，非受管 model/provider/features/权限/T3/hook 等仍由 Codex 自管；按项审查恢复旧机配置并校正新机路径，不整份覆盖新机配置；压缩阈值钉值（真源与校验= vps-ssh-launcher `docs/runbooks/codex-model-catalog-change.md`）：`cockpit-model-catalog.json` + `cockpit-model-catalog.meta.json` 成对拷（hash 须一致）、`.cockpit-experimental-model-catalog-config.json`（version=4 + migrations 标记，整拷连带默认推理档/展示名）、`.cockpit-experimental-model-catalog-enabled` 与 `.cockpit-experimental-model-catalog-user-customized` 两标记；Cockpit「实验性模型管理」开关保持开启（关闭=按设计删编辑器/标记/受管目录，2026-11-28 钉值丢失根因）；`config.toml` 顶层不得出现 `model_context_window`/`model_auto_compact_token_limit`；恢复后跑 `verify-codex-model-context.ps1` + `cockpit_model_catalog_context.py` 双校验，`CONTEXT_VERIFY=PASS` 后重启 desktop |
-| Antigravity | `~/.gemini/config/config.json` EAGER + read_url(*) + url(*)；deny/ask disk 护栏；代理 DLL v2.4 链（主副本 port=10808，ensure 自愈源=主副本）；`ui.load_notify=none` 双 config + ensure 指纹 ui_notify 守护；汉化=官方扩展路线 zh-cn 1.106.0（asar 路线已废弃勿重开）；Cockpit Tools 整拷 `~/.antigravity_cockpit`（webdav_sync 关、debugLogs 关、UI 代理 127.0.0.1:10808） |
+| codex | 安装 + apikey auth；`config.toml` 仅受管 skill/MCP 片段由投影维护，非受管 model/provider/features/权限/T3/hook 等仍由 Codex 自管（保持 `request_max_retries = 0`、`default_subagent_reasoning_effort = "medium"` 防重试风暴与子代理限流放大）；按项审查恢复旧机配置并校正新机路径，不整份覆盖新机配置；压缩阈值钉值（真源与校验= vps-ssh-launcher `docs/runbooks/codex-model-catalog-change.md`）：`cockpit-model-catalog.json` + `cockpit-model-catalog.meta.json` 成对拷（hash 须一致）、`.cockpit-experimental-model-catalog-config.json`（version=4 + migrations 标记，整拷连带默认推理档/展示名）、`.cockpit-experimental-model-catalog-enabled` 与 `.cockpit-experimental-model-catalog-user-customized` 两标记；Cockpit「实验性模型管理」开关保持开启（关闭=按设计删编辑器/标记/受管目录，2026-11-28 钉值丢失根因）；`config.toml` 顶层不得出现 `model_context_window`/`model_auto_compact_token_limit`；恢复后跑 `verify-codex-model-context.ps1` + `cockpit_model_catalog_context.py` 双校验，`CONTEXT_VERIFY=PASS` 后重启 desktop |
+| Antigravity | `~/.gemini/config/config.json` EAGER + read_url(*) + url(*)；deny/ask disk 护栏；`44.9.1+` 已原生继承系统代理与 `HTTP_PROXY`/`HTTPS_PROXY`（无认证 `127.0.0.1:10808`），**退役代理 DLL v2.4 链与 `app.asar` 汉化注入**（保持原版无注入客户端、`AntigravityPatchesAutoRestore` 禁用；原 `ensure-patches.ps1` 仅作应急回退）；Cockpit Tools 整拷 `~/.antigravity_cockpit` 但须硬化防风控：`*_auto_refresh_minutes=-1`、`token_keeper_enabled=false`、`app_auto_launch_enabled=false`、`auto_switch_*_enabled=false`、移除 `HKCU\...\Run` 自启、`global_proxy_no_proxy` 补齐国内 AI 域名、webdav_sync 关、debugLogs 关；海外 OAuth 绝不进 CPA/本地反代池（国内 WorkBuddy/Trae CN 按需独立保留） |
 | workbuddy | 仅 CN 版；登录；T3 双面 `~/.workbuddy/mcp.json` + `~/.codebuddy/.mcp.json`（当前 5.12.1 为 `type="http"` + `url` + `headers`；Antigravity 的 legacy `serverUrl` 不据此替换）；`~/.codebuddy` 应用数据随包 |
 | dsh | 桌面 = Electron 独占 CLI 永拒 → 手工 deps + bundles + corepack pnpm@11.28.5；插件面以 `.dsh/profiles/` 整拷为准（package.json/pnpm-workspace/cordis 补丁 + node_modules 随包），不按历史钉值重装——dsh-ops/task-board 已不在役（2026-11-29 盘面实勘，desktop 实装 thinking-levels 4.6.0/at-file/diff-approval/free-search/smart-compaction）；整拷 `.dsh/` 时排除 `AGENTS.md`（走 global-rules-apply）与 `dsh-runtimes/`（App 安装再生）；Bearer key 凭据在 `.dsh/.credentials.yaml` |
 | T3 | 安装匹配版本的 desktop/CLI；恢复 `~/.t3/workflows/` 和经逐项审查的 `userdata/settings.json` 中 provider instances、工作流开关与执行模式，重建本机 CLI 路径/隔离配置及技能、规则链接；校正项目路径、baseRef 和 worktree 路径，不盲拷数据库、缓存或旧机绝对路径。按当前 `t3 service --help` 选择本机服务生命周期并验证监听，再对新服务器重新配对，为每个宿主单独签发凭据；旧 token 有时效且绑定原服务器，不作为新机默认值。MCP 留在宿主自管面，勿登记 target、勿走受管 MCP。工作流成功注册不等于跨 provider 执行或只读隔离通过；实施与审查应使用独立工作区并检查完整提交范围 |
