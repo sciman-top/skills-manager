@@ -1,0 +1,50 @@
+[
+  {
+    "Id": "9000000000000000001",
+    "Port": "443",
+    "Network": "udp",
+    "OutboundTag": "block",
+    "Enabled": true,
+    "Remarks": "阻断QUIC(udp443)防泄漏与降级(已有则去重)"
+  },
+  {
+    "Id": "9000000000000000002",
+    "OutboundTag": "direct",
+    "Domain": [
+      "domain:workbuddy.cn",
+      "domain:workbuddy.ai",
+      "domain:codebuddy.cn",
+      "domain:codebuddy.ai",
+      "domain:lkeap.cloud.tencent.com",
+      "domain:trae.cn",
+      "domain:marscode.cn",
+      "domain:volces.com",
+      "domain:volcengine.com",
+      "domain:volcengineapi.com",
+      "domain:bigmodel.cn",
+      "domain:zhipuai.cn",
+      "domain:chatglm.cn",
+      "domain:z.ai"
+    ],
+    "Enabled": true,
+    "Remarks": "国内AI强制直连(须置于geoip:cn/geosite:cn之前)"
+  },
+  {
+    "Id": "9000000000000000004",
+    "OutboundTag": "proxy",
+    "Domain": [
+      "geosite:google",
+      "domain:antigravity.google",
+      "domain:googleapis.com",
+      "domain:openai.com",
+      "domain:chatgpt.com",
+      "domain:oaistatic.com",
+      "domain:oaiusercontent.com",
+      "domain:anthropic.com",
+      "domain:claude.ai",
+      "domain:opencode.ai"
+    ],
+    "Enabled": true,
+    "Remarks": "海外AI OAuth与API强制走固定代理(须置于geoip:cn/geosite:cn之前)"
+  }
+]

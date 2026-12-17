@@ -1,8 +1,6 @@
-# 风控取证工具包（risk-forensics）
+# risk-forensics 工具包
 
-账号/风控/限流排查的可复用只读取证脚本。**真源在本目录**，随仓双机同步；各机部署方式=整目录拷贝到本地工具区（2026-12-18 本机已部署于 `D:\TOOL\risk-forensics`，另一台机器同步 main 后同样拷贝即可）。内容更新走 PR，部署侧重新拷贝覆盖。
-
-2026-12-17/18 全渠道风控审查轮实战验证后原样沉淀（与实战使用版本内容一致），全部为纯标准库、按参数传路径、**只读不写**（`trim_keys.py` 例外：显式传入目标文件才会改写，须自行备份）。
+账号/风控/限流排查的可复用只读取证脚本。2026-12-17/18 全渠道风控审查轮实战验证后原样沉淀（与实战使用版本哈希一致），全部为纯标准库、按参数传路径、**只读不写**（trim_keys.py 例外：显式传入目标文件才会改写，需自行备份）。
 
 ## 脚本一览
 
@@ -14,6 +12,7 @@
 | `idle_watch.py` | 网关空闲门（轮询 request_logs 最新 id） | `idle_watch.py <logs.sqlite> [idle_s=180] [timeout_s=900] [poll_s=20]`；exit 0=达到空闲窗，1=超时仍忙。**停 Cockpit 做手术前必挂** |
 | `match_provider_key.py` | Cockpit 网关 key 指纹比对定位上游 | `match_provider_key.py <codex_model_providers.json> <md5前8> [...]`；Cockpit 统计里的 `api-key-<md5[0:8]>` 标签即 apiKey 的 md5 前 8 位 |
 | `trim_keys.py` | 从 provider JSON 按 id 删 key（校验 keep/remove 集合 + 结果可再解析） | `trim_keys.py <json> <keep-id> <remove-id>...`；配合下方手术流程使用 |
+| `v2rayn-ai-routing-rules.template.json` | v2rayN 显式 AI 分流规则模板（国内外 AI 隔离 + 阻断 QUIC） | 在现有 `V4-绕过大陆(Whitelist)` 中「追加」导入并置顶于 `geoip:cn`/`geosite:cn` 之前；按需补充自有直连中转 |
 
 ## Cockpit 手术安全流程（模板，勿盲跑）
 
@@ -32,11 +31,10 @@
 - **ZCode 模型重试可调**：默认 `{maxAttempts:11, baseDelayMs:2000, backoffFactor:2, maxDelayMs:60000}`；环境变量 `ZCODE_MODEL_RETRY_MAX_RETRIES / _BASE_DELAY_MS / _BACKOFF_FACTOR / _MAX_DELAY_MS`（运行时内置，未见官方文档）。
 - **w32tm：命令成功≠同步成功**——`/resync` exit=0 但 time.windows.com 的 NTP（UDP 123）可能实际不通；改源 `w32tm /config /manualpeerlist:'ntp.aliyun.com,0x9' /syncfromflags:manual /update`（提权）后立即生效；偏差复核用 `curl -sI https://www.baidu.com` 的 Date 头逐秒比对。
 - **git 全历史密钥扫描要单遍**：多遍 `git log -p | grep` 在千级提交仓会超时；`gitsecret_scan.py` 单遍流式处理 1400+ 提交秒级完成。
-
-## 与已退役前任的关系
-
-本目录**不是**以下已退役资产的复活：`docs/handover/ai-risk-control/` 交接包（2026-10-15 随 ag-split 退役移除）与 `ai-risk-control` CLI / risk-triage 技能（2026-10-18 随冻结面清理移除，d6c3cd4e）。区别：前任含部署型载荷与 SHA256 MANIFEST 哈希契约（维护负担大），本包为 6 个无仓内耦合的纯标准库只读脚本，完整性由 git 历史本身保证，不重建 MANIFEST 契约。
+- **Cockpit 停/启权限与网关恢复口径**：停进程用 `Stop-Process -Name cockpit-tools -Force`（不带 `/T`，免误杀 Antigravity）；重启**必须用普通用户态**（勿在管理员终端直接 `Start-Process` 拉起）。当 `codex_auto_restore_takeover_on_launch=false` 时，重启后单供应商本地网关（如 `5288`）不会自启，须在 UI 点对应活跃 API 卡片底部的 `▷` 恢复（勿误启空的「API 服务」卡片）。`ws_port`（`19528`）默认监听 `0.0.0.0`，须配 Windows 防火墙入站阻断并轮换默认 `report_token`。
+- **v2rayN AI 分流顺序与激活校验**：导入规则时须双击**现有**白名单规则集选「追加」（切勿新建空规则集直接保存），并将「国内 AI 直连 / 自有直连中转 / 海外 AI 代理」置于 `geoip:cn` 与 `geosite:cn` 之前，去重 `udp:443` 阻断；重启内核后必须核对 `binConfigs\config.json` 确认底部路由下拉框已切到目标规则集。
+- **直连白名单三处对齐**：`NO_PROXY`（需补 RFC1918 私网段并删除空值 `ALL_PROXY`）、`v2rayN` 路由直连规则、Cockpit `codex_proxy_direct_hosts` 三处保持一致；新增海外 IP 网关（如 GCP 段）不在白名单内时默认走 `v2rayN` 代理，确需裸连才三处同步加入。
 
 ## 完整方法论与裁决史
 
-账号风控排查的条款底座、渠道执法态势与历轮裁决史在操作者侧的项目记忆（`risk-control-audit-20261217`）；本 README 自包含工具用法与关键事实，不依赖记忆即可使用。
+见 ZCode 项目记忆 `risk-control-audit-20261217`（含外部条款底座、各渠道执法态势、历轮裁决与回滚链）。
