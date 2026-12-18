@@ -39,6 +39,15 @@
 - **WorkBuddy CN 容灾域名与兜底 IP 防双 IP 劈叉**：`~/.workbuddy/failover.json` 实际包含 `copilot.tencent.com`、`wb.tencentbuddy.com` 及兜底 IP `162.14.3.241`；若直连白名单遗漏这三项，会导致主业务直连而健康检查/容灾切换走海外代理，须同步纳入 `NO_PROXY`、`WinINET/WinHTTP`、`ag-split`、`v2rayN` 模板、ZCode、Codex 与 Cockpit。
 - **Codex 子 Shell 代理绕过与配置降智**：`~/.codex/config.toml` 的 `[shell_environment_policy.set]` 若硬编码 `10809/10808` 会直接绕过 `ag-split` (`10810`) 分流器，应统一指向 `10810`；同时默认 `model_reasoning_effort = "low"` 与全开办公类内置插件会引发体感降智与上下文膨胀。
 - **看门狗外网探针节流与 PS7 JSON 时间解析坑**：`ensure-split.ps1` 每 3 分钟向 `ipinfo.io/ip` 发外网探测（480 次/天）易触发限流误报，应将本地端口/注册表自愈（3m）与外网探针（20m 节流窗，`-ForceEgressProbe` 可强制触发）解耦；另 PowerShell 7 的 `ConvertFrom-Json` 会将 ISO8601 字符串直接反序列化为 `[datetime]`，再调 `[datetime]::Parse()` 会抛错导致节流失效，须先判 `-is [datetime]`。
+- **v2rayN 系统代理例外表的真源是 `guiNConfig.json`**（`SystemProxyItem.SystemProxyExceptions`）：v2rayN 由登录任务以 `RunLevel=Highest` 拉起，退出时用内存态重写该配置、启动时照它回写注册表 `ProxyOverride`——只改注册表、或趁其运行时改配置，重启后全部丢失（2026-12-18 实证：新加 14 条例外首次重启即被冲掉，看门狗随即报"例外表缺少…"）。唯一持久改法 = 提权停 v2rayN → 文本级追加 → 经原登录任务拉起；改完必须跨一次**真重启**复核（注册表回写条数 + ensure-split「全部就绪」）才算验收。
+- **Cockpit 账号计数只信 `*\accounts\*.json` 信封文件**（`.bak`/`.json.lock` 不算）；顶层 `codex_accounts.json` 等索引可能停更（实测 mtime 停在数周前、仍列着已删账号），拿它数账号会把已删账号判成在池。
+- **`quota_observations.observed_at` 是毫秒 epoch**：按秒写过滤条件会把全表算进结果；先 `/1000` 再 `datetime(...,'unixepoch')`。
+- **Cockpit 运行中独占写 `app.log.*`**：.NET `[IO.File]::ReadLines` 直接报"正由另一进程使用"，须 `FileStream(Read, FileShare ReadWrite|Delete)` 流式读取；`Get-Content` 默认共享模式可用。
+- **标称"只读"的脚本先核对默认输出参数**：`workbuddy-risk-selfcheck.ps1` 头部写"只读"，但 `$OutFile` 带默认值，跑一次就写 `selfcheck-report-ps1.txt`——跑任何自检脚本前先确认它往哪里写。
+- **PowerShell 过滤防火墙规则别写 `Where-Object Enabled`**：`Enabled` 是枚举，`False` 作为非零枚举值也是真值，会把禁用规则误报成启用；须 `-eq 'True'` 比较或直接看 `.Enabled` 字面值。
+- **`token_keeper_enabled=false` 实证有效**：关闭后 Cockpit 运行 3h21m 零后台刷新（对照开启时约 32 次/小时）；但已被上游吊销 refresh token 的死号仍会在被使用时打出 401，死号要移除而非仅关保活。
+- **CRLF 文件查"混合换行"要查孤立换行符**：相邻行之间天然出现 `\n\r` 序列，按序列判断必然误报；正则用孤立 LF（`(?<!\r)\n`）与孤立 CR（`\r(?!\n)`）。
+- **Windows（msys 环境）没有 `stdbuf`**：需要无缓冲读子进程输出时，改用 pwsh 直读管道或 Python `-u`，勿照搬 Linux 配方。
 
 ## 完整方法论与裁决史
 
