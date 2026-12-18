@@ -32,8 +32,13 @@
 - **w32tm：命令成功≠同步成功**——`/resync` exit=0 但 time.windows.com 的 NTP（UDP 123）可能实际不通；改源 `w32tm /config /manualpeerlist:'ntp.aliyun.com,0x9' /syncfromflags:manual /update`（提权）后立即生效；偏差复核用 `curl -sI https://www.baidu.com` 的 Date 头逐秒比对。
 - **git 全历史密钥扫描要单遍**：多遍 `git log -p | grep` 在千级提交仓会超时；`gitsecret_scan.py` 单遍流式处理 1400+ 提交秒级完成。
 - **Cockpit 停/启权限与网关恢复口径**：停进程用 `Stop-Process -Name cockpit-tools -Force`（不带 `/T`，免误杀 Antigravity）；重启**必须用普通用户态**（勿在管理员终端直接 `Start-Process` 拉起）。当 `codex_auto_restore_takeover_on_launch=false` 时，重启后单供应商本地网关（如 `5288`）不会自启，须在 UI 点对应活跃 API 卡片底部的 `▷` 恢复（勿误启空的「API 服务」卡片）。`ws_port`（`19528`）默认监听 `0.0.0.0`，须配 Windows 防火墙入站阻断并轮换默认 `report_token`。
-- **v2rayN AI 分流顺序与激活校验**：导入规则时须双击**现有**白名单规则集选「追加」（切勿新建空规则集直接保存），并将「国内 AI 直连 / 自有直连中转 / 海外 AI 代理」置于 `geoip:cn` 与 `geosite:cn` 之前，去重 `udp:443` 阻断；重启内核后必须核对 `binConfigs\config.json` 确认底部路由下拉框已切到目标规则集。
-- **直连白名单三处对齐**：`NO_PROXY`（需补 RFC1918 私网段并删除空值 `ALL_PROXY`）、`v2rayN` 路由直连规则、Cockpit `codex_proxy_direct_hosts` 三处保持一致；新增海外 IP 网关（如 GCP 段）不在白名单内时默认走 `v2rayN` 代理，确需裸连才三处同步加入。
+- **v2rayN AI 分流顺序与激活校验**：导入规则时须双击**现有**白名单规则集选「追加」（切勿新建空规则集直接保存），并将「国内 AI 直连 / 自有直连中转 / 海外 AI 代理」置于 `geoip:cn` 与 `geosite:cn` 之前，去重 `udp:443` 阻断；重启内核后必须核对 `binConfigs\config.json` 确认底部路由下拉框已切到目标规则集。注意：直接改 `guiNConfig.json` 的 `RoutingBasicItem.DomainStrategy` 后仅重启 `v2rayN.exe` 进程**不会**立即覆写 `binConfigs\config.json`，须在界面点「重启服务」或切换节点/路由触发重新生成。
+- **直连白名单全链路对齐**：除 `NO_PROXY`（含 RFC1918 私网段、删空值 `ALL_PROXY`/`NODE_USE_ENV_PROXY`）、`v2rayN` 路由直连规则与 `SystemProxyExceptions`、Cockpit `codex_proxy_direct_hosts` 外，还须同步核对 `WinINET ProxyOverride`、`ag-split\config.json` 的 `direct` 域名列表、`~/.zcode/v2/setting.json` 的 `httpProxyNoProxy` 以及 `~/.codex/config.toml` 的 `[shell_environment_policy.set]`（其硬编码 `NO_PROXY` 会覆盖用户级环境变量）；新增海外 IP 网关（如 GCP 段）不在白名单内时默认走 `v2rayN` 代理，确需裸连才同步加入。
+- **Antigravity 注入排查须连查自动恢复任务**：即使当前安装目录无 `version.dll` 与汉化 `app.asar` 残留，也必须同步排查 `AntigravityPatchesAutoRestore`（`PT30M` 周期计划任务），否则 Antigravity 关闭后会被后台任务重新回注。
+- **Cockpit 重启后须复核进程存活**：重启 `cockpit-tools.exe` 后除核对最新 `app.log.*` 的 `get_general_config` 全 `-1` 外，还需数秒后复核 `Get-Process -Name cockpit-tools` 确认未静默退出；Windows 防火墙若存在多条 `Allow Public` 入站规则，除禁用原规则外建议新增高优先级 `Block` 入站规则覆盖 `19528,19529`。
+- **WorkBuddy CN 容灾域名与兜底 IP 防双 IP 劈叉**：`~/.workbuddy/failover.json` 实际包含 `copilot.tencent.com`、`wb.tencentbuddy.com` 及兜底 IP `162.14.3.241`；若直连白名单遗漏这三项，会导致主业务直连而健康检查/容灾切换走海外代理，须同步纳入 `NO_PROXY`、`WinINET/WinHTTP`、`ag-split`、`v2rayN` 模板、ZCode、Codex 与 Cockpit。
+- **Codex 子 Shell 代理绕过与配置降智**：`~/.codex/config.toml` 的 `[shell_environment_policy.set]` 若硬编码 `10809/10808` 会直接绕过 `ag-split` (`10810`) 分流器，应统一指向 `10810`；同时默认 `model_reasoning_effort = "low"` 与全开办公类内置插件会引发体感降智与上下文膨胀。
+- **看门狗外网探针节流与 PS7 JSON 时间解析坑**：`ensure-split.ps1` 每 3 分钟向 `ipinfo.io/ip` 发外网探测（480 次/天）易触发限流误报，应将本地端口/注册表自愈（3m）与外网探针（20m 节流窗，`-ForceEgressProbe` 可强制触发）解耦；另 PowerShell 7 的 `ConvertFrom-Json` 会将 ISO8601 字符串直接反序列化为 `[datetime]`，再调 `[datetime]::Parse()` 会抛错导致节流失效，须先判 `-is [datetime]`。
 
 ## 完整方法论与裁决史
 
