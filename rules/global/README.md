@@ -42,3 +42,23 @@ Claude Desktop 的 Code tab 使用 Claude Code 本机规则；普通 Chat 与 Co
 Codex 的本机 `AGENTS.md`、ChatGPT Personalization 与 Work Web instructions 分属不同配置面，不因本机投影而自动互投。ZCode 仅自动拼接用户全局与当前 Workspace 根 `AGENTS.md`，不展开嵌套规则或 import；子目录的必要边界应在根规则给出按需读取入口。依据：[Codex instructions](https://developers.openai.com/codex/guides/agents-md)、[ZCode Agent](https://zcode.z.ai/cn/docs/agents)（2026-10-25 读取）。
 
 DeepSeek Harness（dsh）的用户全局链按序加载 `~/.dsh/AGENTS.md` 与共享槽 `~/.agents/AGENTS.md`（64 KiB/链独立预算）；本仓只投影前者，共享槽保持空缺——内容不同的文件不去重会双渲染，宿主专属差异入共享槽会泄漏给其它读取方。项目链由 dsh 原生消费各仓 `AGENTS.md`（`.git` 根向下逐层 + `AGENTS.local.md` 叠加），目标仓无需新增适配器；技能面经既有 `~/.agents/skills` 投影天然覆盖，不注册独立 skills target 以免双载。宿主无 hooks 机制：确定性强制面是沙箱模式（部署默认 fail-closed `read-only`）与审批策略（`ask`/`never`，缺应答器以拒绝方式关闭），`/permission` 预设捆绑两旋钮；`/plan` 计划模式仅引导非强制。契约依据：dsh 内置插件文档 `@deepseek-ai/dsh-agent-instructions`、`@deepseek-ai/dsh-skill-filesystem` 与 `@deepseek-ai/dsh-permission-presets` 等（安装包 app.asar 提取，2026-11-05/06 读取）；官方仓 [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)（2026-11-06 读取；developer preview，契约可能随版变更）。
+
+### 跨仓复核与漂移巡检
+
+`common.md` 升级版本号后，按 C.1 须同批次核对全部目标仓的 `AGENTS.md`（不含只读外置目录 `external`），防止出现版本号滞后、缺失最小适配器（`CLAUDE.md` / `GEMINI.md`）或残留 Antigravity 违规双加载副本（`.agents/rules/00-project.md`）。先运行以下只读巡检定位偏差，再逐仓更新并以 `./skills.ps1 rule-audit --repo <repo> --json` 复核：
+
+```powershell
+Get-ChildItem 'D:\CODE' -Directory | Where-Object { $_.Name -ne 'external' } | ForEach-Object {
+  $p = $_.FullName; $a = Join-Path $p 'AGENTS.md'
+  [PSCustomObject]@{
+    Repo   = $_.Name
+    Lines  = if (Test-Path $a) { (Get-Content $a).Count } else { 0 }
+    Rev    = if (Test-Path $a) { (Select-String -Path $a -Pattern '全局规则复核.*' | Select-Object -First 1).Matches.Value } else { '' }
+    CLAUDE = Test-Path (Join-Path $p 'CLAUDE.md')
+    GEMINI = Test-Path (Join-Path $p 'GEMINI.md')
+    Dup00  = Test-Path (Join-Path $p '.agents\rules\00-project.md')
+  }
+} | Format-Table -AutoSize
+```
+
+若目标仓存在未提交业务改动，核对 `git diff --cached --name-only` 为空后仅用显式路径 `git add -- AGENTS.md CLAUDE.md GEMINI.md` 单独提交规则变更，不混入业务文件。
