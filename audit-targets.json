@@ -75,13 +75,27 @@
     {
       "name": "physics-ppt-toolkit",
       "path": "D:/CODE/physics-ppt-toolkit",
-      "enabled": false,
+      "enabled": true,
       "tags": [],
-      "notes": "本机目录不存在；保留登记供其他机器通过 audit-targets.local.json 显式启用。"
+      "notes": ""
     },
     {
       "name": "physicsvizlab",
       "path": "D:\\CODE\\PhysicsVizLab",
+      "enabled": true,
+      "tags": [],
+      "notes": ""
+    },
+    {
+      "name": "teacher-ai-workspace",
+      "path": "D:\\CODE\\Teacher-AI-Workspace",
+      "enabled": true,
+      "tags": [],
+      "notes": ""
+    },
+    {
+      "name": "teacher-office-toolkit",
+      "path": "D:\\CODE\\teacher-office-toolkit",
       "enabled": true,
       "tags": [],
       "notes": ""
