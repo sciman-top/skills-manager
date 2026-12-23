@@ -721,8 +721,8 @@ function Get-DoctorMemoryIndexStatus {
     )
     # Read-only. Hosts load only the leading part of a memory index once it passes
     # its cap (200 lines or about 25,000 characters), so entries appended at the
-    # tail stop reaching new sessions. Rebuild the index size from the memory files
-    # (one line per file) and report; never rewrite the index or the files.
+    # tail stop reaching new sessions. Read MEMORY.md directly when it exists and
+    # use the per-file estimate only for legacy directories without an index.
     if ($Roots.Count -eq 0) {
         $Roots = @(
             (Join-Path $HOME '.zcode\cli\memories\projects'),
@@ -736,7 +736,8 @@ function Get-DoctorMemoryIndexStatus {
         foreach ($project in @(Get-ChildItem -LiteralPath $root -Directory)) {
             $memoryDir = Join-Path $project.FullName 'memory'
             $files = @(Get-ChildItem -LiteralPath $memoryDir -Filter *.md -File -ErrorAction SilentlyContinue | Where-Object Name -ne 'MEMORY.md')
-            if ($files.Count -eq 0) { continue }
+            $indexPath = Join-Path $memoryDir 'MEMORY.md'
+            if ($files.Count -eq 0 -and -not (Test-Path -LiteralPath $indexPath -PathType Leaf)) { continue }
             $scanned++
             $chars = 0
             foreach ($file in $files) {
@@ -744,12 +745,24 @@ function Get-DoctorMemoryIndexStatus {
                 # The generated title and link wrapper add at least this much per line.
                 $chars += $file.Name.Length + $description.Length + 60
             }
-            if ($files.Count -ge $WarnRatio * $LineCap -or $chars -ge $WarnRatio * $CharCap) {
+            $indexSource = 'estimated_from_memory_files'
+            $indexLines = $files.Count
+            $indexChars = $chars
+            if (Test-Path -LiteralPath $indexPath -PathType Leaf) {
+                $indexText = [IO.File]::ReadAllText($indexPath)
+                $indexSource = 'MEMORY.md'
+                $indexLines = @(Get-Content -LiteralPath $indexPath).Count
+                $indexChars = $indexText.Length
+            }
+            if ($indexLines -ge $WarnRatio * $LineCap -or $indexChars -ge $WarnRatio * $CharCap) {
                 $alerts += [ordered]@{
                     root = $root
                     project = $project.Name
                     memory_files = $files.Count
-                    approx_index_chars = $chars
+                    index_source = $indexSource
+                    index_lines = $indexLines
+                    index_chars = $indexChars
+                    approx_index_chars = $indexChars
                 }
             }
         }
@@ -1066,7 +1079,7 @@ function Invoke-Doctor([string[]]$tokens = @()) {
         foreach ($memoryAlert in @($memoryIndex.alerts)) {
             $report.summary.warnings += ('memory_index_near_cap:' + $memoryAlert.project)
             if (-not $opts.json) {
-                Write-Host ("⚠️ Memory index near cap: {0} ({1} files, about {2} index chars; the host loads only the first 200 lines / ~25,000 chars)" -f $memoryAlert.project, $memoryAlert.memory_files, $memoryAlert.approx_index_chars) -ForegroundColor Yellow
+                Write-Host ("⚠️ Memory index near cap: {0} ({1} files, {2} lines / {3} chars from {4}; the host loads only the first 200 lines / ~25,000 chars)" -f $memoryAlert.project, $memoryAlert.memory_files, $memoryAlert.index_lines, $memoryAlert.index_chars, $memoryAlert.index_source) -ForegroundColor Yellow
             }
         }
         if (-not $opts.json -and @($memoryIndex.alerts).Count -eq 0) {
