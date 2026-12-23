@@ -190,6 +190,7 @@ Describe "Doctor CLI behavior" {
         $parsed.offline_contract | Should -Be $true
         $parsed.checks.network.skipped | Should -Be $true
         $parsed.checks.network.reason | Should -Be "offline_contract"
+        $parsed.checks.memory_index.read_only | Should -Be $true
         @($parsed.checks.mcp_transport | Where-Object protocol -eq 'streamable_http').Count | Should -BeGreaterThan 0
     }
 
@@ -208,5 +209,27 @@ Describe "Doctor CLI behavior" {
         $document = ConvertTo-AsciiJson ([pscustomobject]@{ os = "Microsoft Windows 11 专业版 64 位" } | ConvertTo-Json -Depth 5)
         ([regex]::IsMatch($document, '[^\x00-\x7F]')) | Should -Be $false
         ($document | ConvertFrom-Json).os | Should -Be "Microsoft Windows 11 专业版 64 位"
+    }
+
+    It "Warns when a host memory index approaches its load cap" {
+        $root = Join-Path $TestDrive "memories"
+        $crowded = Join-Path $root "crowded-project\memory"
+        $wide = Join-Path $root "wide-project\memory"
+        $small = Join-Path $root "small-project\memory"
+        New-Item -ItemType Directory -Force $crowded, $wide, $small | Out-Null
+        $memory = "---`nname: sample`ndescription: short`nmetadata:`n  type: reference`n---`n`n[Current Memory]`nrule`n`n[Memory History]`n"
+        $wideMemory = "---`nname: sample`ndescription: $('x' * 6000)`nmetadata:`n  type: reference`n---`n`n[Current Memory]`nrule`n`n[Memory History]`n"
+        foreach ($i in 1..175) { Set-Content -LiteralPath (Join-Path $crowded "m$i.md") -Value $memory -Encoding UTF8 -NoNewline }
+        foreach ($i in 1..4) { Set-Content -LiteralPath (Join-Path $wide "w$i.md") -Value $wideMemory -Encoding UTF8 -NoNewline }
+        foreach ($i in 1..5) { Set-Content -LiteralPath (Join-Path $small "s$i.md") -Value $memory -Encoding UTF8 -NoNewline }
+
+        $status = Get-DoctorMemoryIndexStatus -Roots @($root)
+
+        $status.read_only | Should -Be $true
+        $status.scanned | Should -Be 3
+        @($status.alerts | ForEach-Object project) | Should -Be @('crowded-project', 'wide-project')
+        ($status.alerts | Where-Object project -eq 'crowded-project').memory_files | Should -Be 175
+        # Read-only contract: the patrol leaves every file in place.
+        @(Get-ChildItem -LiteralPath $root -Recurse -File).Count | Should -Be 184
     }
 }
