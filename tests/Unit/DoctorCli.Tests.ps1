@@ -232,4 +232,34 @@ Describe "Doctor CLI behavior" {
         # Read-only contract: the patrol leaves every file in place.
         @(Get-ChildItem -LiteralPath $root -Recurse -File).Count | Should -Be 184
     }
+
+    It "Uses the actual MEMORY.md index when estimating its load cap" {
+        $root = Join-Path $TestDrive "memories"
+        $memoryDir = Join-Path $root "indexed-project\memory"
+        New-Item -ItemType Directory -Force $memoryDir | Out-Null
+        Set-Content -LiteralPath (Join-Path $memoryDir "topic.md") -Value "---`nname: topic`ndescription: short`n---`n" -Encoding UTF8 -NoNewline
+        $indexText = ('x' * 22000)
+        Set-Content -LiteralPath (Join-Path $memoryDir "MEMORY.md") -Value $indexText -Encoding UTF8 -NoNewline
+
+        $status = Get-DoctorMemoryIndexStatus -Roots @($root)
+
+        $alert = @($status.alerts | Where-Object project -eq 'indexed-project')
+        $alert.Count | Should -Be 1
+        $alert[0].index_source | Should -Be 'MEMORY.md'
+        $alert[0].index_chars | Should -Be 22000
+        $alert[0].approx_index_chars | Should -Be 22000
+        $alert[0].index_lines | Should -Be 1
+    }
+
+    It "Scans a project that only has a MEMORY.md index" {
+        $root = Join-Path $TestDrive "memories"
+        $memoryDir = Join-Path $root "index-only-project\memory"
+        New-Item -ItemType Directory -Force $memoryDir | Out-Null
+        Set-Content -LiteralPath (Join-Path $memoryDir "MEMORY.md") -Value ('x' * 22000) -Encoding UTF8 -NoNewline
+
+        $status = Get-DoctorMemoryIndexStatus -Roots @($root)
+
+        @($status.alerts | ForEach-Object project) | Should -Contain 'index-only-project'
+        @($status.alerts | Where-Object project -eq 'index-only-project').Count | Should -Be 1
+    }
 }
