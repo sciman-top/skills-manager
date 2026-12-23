@@ -712,6 +712,57 @@ function Get-DoctorLegacyAutoUpdateTaskStatus {
     }
 }
 
+function Get-DoctorMemoryIndexStatus {
+    param(
+        [string[]]$Roots = @(),
+        [int]$LineCap = 200,
+        [int]$CharCap = 25000,
+        [double]$WarnRatio = 0.85
+    )
+    # Read-only. Hosts load only the leading part of a memory index once it passes
+    # its cap (200 lines or about 25,000 characters), so entries appended at the
+    # tail stop reaching new sessions. Rebuild the index size from the memory files
+    # (one line per file) and report; never rewrite the index or the files.
+    if ($Roots.Count -eq 0) {
+        $Roots = @(
+            (Join-Path $HOME '.zcode\cli\memories\projects'),
+            (Join-Path $HOME '.claude\projects')
+        )
+    }
+    $alerts = @()
+    $scanned = 0
+    foreach ($root in $Roots) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        foreach ($project in @(Get-ChildItem -LiteralPath $root -Directory)) {
+            $memoryDir = Join-Path $project.FullName 'memory'
+            $files = @(Get-ChildItem -LiteralPath $memoryDir -Filter *.md -File -ErrorAction SilentlyContinue | Where-Object Name -ne 'MEMORY.md')
+            if ($files.Count -eq 0) { continue }
+            $scanned++
+            $chars = 0
+            foreach ($file in $files) {
+                $description = [regex]::Match([IO.File]::ReadAllText($file.FullName), '(?m)^description\s*:\s*(.*)$').Groups[1].Value
+                # The generated title and link wrapper add at least this much per line.
+                $chars += $file.Name.Length + $description.Length + 60
+            }
+            if ($files.Count -ge $WarnRatio * $LineCap -or $chars -ge $WarnRatio * $CharCap) {
+                $alerts += [ordered]@{
+                    root = $root
+                    project = $project.Name
+                    memory_files = $files.Count
+                    approx_index_chars = $chars
+                }
+            }
+        }
+    }
+    return [ordered]@{
+        read_only = $true
+        line_cap = $LineCap
+        char_cap = $CharCap
+        scanned = $scanned
+        alerts = @($alerts)
+    }
+}
+
 function Invoke-Doctor([string[]]$tokens = @()) {
     $opts = Parse-DoctorArgs $tokens
     if (-not $opts.json) {
@@ -1005,6 +1056,26 @@ function Invoke-Doctor([string[]]$tokens = @()) {
             if (-not $opts.json) { Write-Host ("❌ GitHub Connection: Failed - {0}" -f $_.Exception.Message) -ForegroundColor Red }
             $pass = $false
         }
+    }
+
+    # 7.1 Memory index caps. Read-only: an oversized host memory index silently
+    # drops its newest entries, so surface the approach before they disappear.
+    try {
+        $memoryIndex = Get-DoctorMemoryIndexStatus
+        $report.checks.memory_index = $memoryIndex
+        foreach ($memoryAlert in @($memoryIndex.alerts)) {
+            $report.summary.warnings += ('memory_index_near_cap:' + $memoryAlert.project)
+            if (-not $opts.json) {
+                Write-Host ("⚠️ Memory index near cap: {0} ({1} files, about {2} index chars; the host loads only the first 200 lines / ~25,000 chars)" -f $memoryAlert.project, $memoryAlert.memory_files, $memoryAlert.approx_index_chars) -ForegroundColor Yellow
+            }
+        }
+        if (-not $opts.json -and @($memoryIndex.alerts).Count -eq 0) {
+            Write-Host ("✅ Memory index: {0} project(s) under caps" -f $memoryIndex.scanned) -ForegroundColor Green
+        }
+    }
+    catch {
+        $report.checks.memory_index = [ordered]@{ read_only = $true; error = [string]$_.Exception.Message }
+        if (-not $opts.json) { Write-Host ("⚠️ Memory index: {0}" -f $_.Exception.Message) -ForegroundColor Yellow }
     }
 
     $report.pass = $pass
