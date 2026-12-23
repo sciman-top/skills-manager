@@ -1,4 +1,4 @@
-function Invoke-RuleDiagnostics {
+﻿function Invoke-RuleDiagnostics {
     param($Discovery, $Profile = $null)
     $maxBytes = [int](Get-OperationObjectProperty $Profile 'max_bytes')
     if ($maxBytes -le 0) { $maxBytes = 10240 }
@@ -38,14 +38,14 @@ function Invoke-RuleDiagnostics {
             if ([string]$document.scope -in @('repo', 'subtree') -and $text -match '(?i)\bCODEX_HOME\b.*(?:loads?|加载)') { $findings.Add((New-RuleFinding -Kind deterministic -Code project_host_loading_tutorial -Severity warning -Path $path -Message 'Project rule contains host-loading tutorial text.' -Disposition adapt -Blocking:($blockingCodes -contains 'project_host_loading_tutorial'))) | Out-Null }
             if ([string]$document.scope -eq 'repo' -and [IO.Path]::GetFileName($path) -ieq 'AGENTS.md') {
                 $contractFields = [ordered]@{
-                    source_of_truth = '(?im)^\s*(?:[-*]\s*)?(?:source of truth|仓库事实|定位与真值|产品边界与入口)\s*[:：]'
-                    entrypoint = '(?im)^\s*(?:[-*]\s*)?(?:entrypoint|入口)\s*[:：]'
-                    domain_invariants = '(?im)^\s*(?:#{1,4}\s*(?:领域不变量|不变量|真值|仓库事实与模块边界)|[-*]\s*domain[_\s]+invariants\s*[:：])'
-                    minimum_gates = '(?im)^\s*(?:#{1,4}\s*(?:门禁|最低充分门禁|最低门禁|验证)|[-*]\s*minimum[_\s]+gates\s*[:：])'
-                    rollback = '(?im)^\s*(?:#{1,4}\s*(?:Git 与回滚|回滚|收口)|[-*]\s*rollback\s*[:：])'
+                    source_of_truth = '(?im)(?:^\s*(?:[-*]\s*)?(?:\*\*)?(?:source of truth|仓库事实|定位与真值|产品边界与入口|真源(?:与入口)?)(?:\*\*)?\s*[:：]|\bsource of truth\b)'
+                    entrypoint = '(?im)(?:^\s*(?:[-*]\s*)?(?:\*\*)?(?:entrypoint|入口|真源与入口|执行入口)(?:\*\*)?\s*[:：]|\bentrypoint\b)'
+                    domain_invariants = '(?im)^\s*(?:#{1,4}\s*(?:(?:\d+|[A-Z])\.\s*)?(?:.*?(?:领域不变量|不变量|真值)|仓库事实与模块边界)|[-*]\s*(?:\*\*)?(?:domain[_\s]+invariants|领域不变量|不变量)(?:\*\*)?\s*[:：])'
+                    minimum_gates = '(?im)^\s*(?:#{1,4}\s*(?:(?:\d+|[A-Z])\.\s*)?(?:门禁|最低充分门禁|最低门禁|验证)|[-*]\s*(?:\*\*)?(?:minimum[_\s]+gates?|最低门禁(?:与回滚)?)(?:\*\*)?\s*[:：])'
+                    rollback = '(?im)^\s*(?:#{1,4}\s*(?:(?:\d+|[A-Z])\.\s*)?(?:Git\s*与回滚|回滚(?:与收口)?|收口)|[-*]\s*(?:\*\*)?(?:rollback|回滚|最低门禁与回滚)(?:\*\*)?\s*[:：])'
                 }
                 $missingContractFields = @($contractFields.Keys | Where-Object { $text -notmatch $contractFields[$_] })
-                $reviewedField = if ($globalRuleVersion -and $text -match '(?im)^\s*(?:[-*]\s*)?\*\*全局规则复核\*\*\s*[:：]\s*(?<version>\d+\.\d+)\s*$') { [string]$Matches['version'] } else { '' }
+                $reviewedField = if ($globalRuleVersion -and $text -match '(?im)\*\*全局规则复核\*\*\s*[:：]\s*(?<version>\d+\.\d+)\b') { [string]$Matches['version'] } else { '' }
                 $projectContractChecks[$path] = [pscustomobject][ordered]@{
                     present               = ($missingContractFields.Count -eq 0)
                     missing               = @($missingContractFields)

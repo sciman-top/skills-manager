@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $repoRoot 'src\Domain\OperationPlan.ps1')
     . (Join-Path $repoRoot 'src\Domain\RuleDocument.ps1')
@@ -58,5 +58,47 @@ function New-TestDocument([string]$Path, [string]$Scope = 'repo') {
 
         @($result.findings | Where-Object path -eq $globalPath).Count | Should -Be 0
         @($result.findings | Where-Object path -eq $projectPath).Count | Should -Be 2
+    }
+
+    It 'recognizes numbered headings, bold contract bullets, and inline global review version' {
+        $dir1 = Join-Path $TestDrive 'numbered'; New-Item -ItemType Directory -Path $dir1 -Force | Out-Null
+        $p1 = Join-Path $dir1 'AGENTS.md'
+        Set-Content -LiteralPath $p1 -Encoding UTF8 -Value @(
+            '# AGENTS.md - sample'
+            '**项目契约**: 2.0'
+            '**全局规则复核**: 9.95'
+            '## 1. 产品边界与入口'
+            '- `docs/prd.md` 是 source of truth；主 entrypoint 是 `run.ps1`。'
+            '## A. 仓库真值与领域不变量'
+            '- 不覆盖输入。'
+            '## C. 最低门禁'
+            '- minimum gate：`test.ps1`'
+            '## D. 回滚与收口'
+            '- `git revert`'
+        )
+        $dir2 = Join-Path $TestDrive 'bold'; New-Item -ItemType Directory -Path $dir2 -Force | Out-Null
+        $p2 = Join-Path $dir2 'AGENTS.md'
+        Set-Content -LiteralPath $p2 -Encoding UTF8 -Value @(
+            '# 项目级执行规则'
+            '**项目契约**: 2.0 | **全局规则复核**: 9.90'
+            '- **真源与入口**：`README.md`'
+            '- **领域不变量**：薄封装。'
+            '- **最低门禁与回滚**：运行自检并依赖 `git revert`。'
+        )
+        $dir3 = Join-Path $TestDrive 'incomplete'; New-Item -ItemType Directory -Path $dir3 -Force | Out-Null
+        $p3 = Join-Path $dir3 'AGENTS.md'
+        Set-Content -LiteralPath $p3 -Encoding UTF8 -Value "# AGENTS.md`nJust prose."
+
+        $discovery = [pscustomobject]@{ documents = @((New-TestDocument $p1 repo), (New-TestDocument $p2 repo), (New-TestDocument $p3 repo)) }
+        $profile = [pscustomobject]@{ max_bytes = 10000; max_lines = 100; global_rule_version = '9.95'; blocking_codes = @() }
+        $result = Invoke-RuleDiagnostics $discovery $profile
+
+        $result.project_contracts.$p1.present | Should -BeTrue
+        $result.project_contracts.$p1.global_rule_reviewed | Should -Be '9.95'
+        $result.project_contracts.$p2.present | Should -BeTrue
+        $result.project_contracts.$p2.global_rule_reviewed | Should -Be '9.90'
+        @($result.findings | Where-Object { $_.path -eq $p2 -and $_.code -eq 'global_rule_review_stale' }).Count | Should -Be 1
+        $result.project_contracts.$p3.present | Should -BeFalse
+        @($result.findings | Where-Object { $_.path -eq $p3 -and $_.code -eq 'project_contract_incomplete' }).Count | Should -Be 1
     }
 }
