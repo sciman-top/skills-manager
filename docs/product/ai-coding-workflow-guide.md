@@ -1,7 +1,7 @@
 # AI 编码工作流与约束（参考件）
 
 **定位**：本文件是参考件，不是规则、不是门禁，不进入任何宿主上下文。高频稳定闭环已提炼到默认投影的 `overrides/custom/ai-coding-workflow/SKILL.md`。本文合并原《AI 编码效能手册》与《通用指南》，取代二者。
-**核实日期**：2026-12-03。外部依据见第 7 节。
+**核实日期**：2026-12-24。外部依据见第 7 节。
 
 ## 1. 顶层宗旨
 
@@ -120,11 +120,12 @@ Windows ACL 写入先在无敏感内容的临时文件验证授权主体、读�
 - OpenAI Prompting GPT-6.2 in Codex：按调查深度匹配 reasoning effort；多代理仅用于可独立推进的并行部分；UI/视觉产物按真实呈现尺寸核对交互；收口时停止自己启动的后台任务并清理不再需要的临时文件。 <https://learn.chatgpt.com/guides/prompting-gpt-6-2-astra>
 - OpenAI Codex `AGENTS.md`：Codex 每次运行会按全局到项目目录逐层组合指令，默认上限 32 KiB；项目事实应按目录就近放置，格式化与 lint 留给 CI。 <https://learn.chatgpt.com/docs/agent-configuration/agents-md>
 - OpenAI Codex Build skills：技能采用渐进披露，初始只加载名称、描述和路径；应保持单一职责、描述聚焦触发意图、使用显式输入输出的命令式步骤并测试触发范围；触发匹配依赖 description。 <https://learn.chatgpt.com/docs/build-skills>
-- Claude Code hooks：33 个事件；`PreToolUse` 可用退出码 2 或 `permissionDecision: deny` 阻断；`Stop` 可阻止结束，需防循环。 <https://code.claude.com/docs/en/hooks>
+- Claude Code hooks：已扩至约 40 个事件、5 类 handler（command/http/mcp_tool/prompt/agent），PermissionRequest/Denied 为内建权限事件；`PreToolUse` 可用退出码 2 或 `permissionDecision: deny` 阻断；`Stop` 可阻止结束，需防循环。 <https://code.claude.com/docs/en/hooks>（2026-12-24 读取）
 - Claude Code 最佳实践：区分模型判断与宿主确定性约束；只写仓库里找不到的上下文；给 AI 一个可运行的 pass/fail 检查；要求命令、输出或截图作为证据；用未参与实现的 fresh context 审查 spec；淘汰全大写强调、目录树复述和无效子代理转包等旧习惯。 <https://code.claude.com/docs/en/best-practices>
+- Anthropic auto mode：人工审批被实测证伪——用户对 93% 的手动审批一律接受；改用分级强制（只读白名单与项目内编辑直通，其余过模型分类器，FPR 0.4%，官方坦承对真实过激动作漏报 17%），拦截后 deny-and-continue 让代理改走更安全路径，连续 3 次或累计 20 次升级人工。这是"确定性强制优先于文字"（§1 第 4 条）的官方实证。 <https://www.anthropic.com/research/claude-code-auto-mode>（2026-03-25 发布，2026-12-24 核验）
 - Anthropic，Building effective agents：找到最简单的方案，只在能明显改善结果时增加复杂度；抽象层可能遮蔽提示词。 <https://www.anthropic.com/engineering/building-effective-agents>
 - GitHub Spec Kit：把 spec 贯穿 plan、tasks、implement 与 converge；bug 修复走 assess、fix、test，并通过独立验证结论区分 `verified`、`partial`、`failed`。 <https://github.com/github/spec-kit>
-- AGENTS.md：作为跨宿主的“给 AI 的 README”，稳定记录构建、测试、风格、安全与 PR 约定；大型单体仓可在子项目放就近文件。 <https://agents.md/>
+- AGENTS.md：作为跨宿主的“给 AI 的 README”，稳定记录构建、测试、风格、安全与 PR 约定；大型单体仓可在子项目放就近文件。60k+ 开源项目在用，现由 Linux Foundation 旗下 Agentic AI Foundation 托管，VS Code 与 GitHub Copilot coding agent 已进入官方采用列表（2026-12-24 读取）。 <https://agents.md/>
 - Codex hooks：可通过 `permissionDecision: deny` 或退出码 2 阻断，项目 hook 需受信任后才加载；官方称其为"护栏而非完整强制边界"。 <https://learn.chatgpt.com/docs/hooks>
 - Agent Skills 规范与作者实践：`name` 与 `description` 必填，元数据常驻、正文按需加载；description 将核心意图与触发边界前置，并用正反用例评测触发精度；只补充模型原本不知道的领域/项目事实，按脆弱度校准控制粒度，给默认方案而非并列菜单。 <https://agentskills.io/specification> · <https://agentskills.io/skill-creation/best-practices> · <https://agentskills.io/skill-creation/optimizing-descriptions>
 - Claude Code skills frontmatter 与列表预算：标准六字段之外提供 `when_to_use`、`arguments`、`disallowed-tools`、`effort`、`background`、`paths`、`shell` 等宿主扩展；技能列表按上下文比例裁剪，且单条 `description` + `when_to_use` 上限 1,536 字符，核心场景须前置。 <https://code.claude.com/docs/en/skills>
