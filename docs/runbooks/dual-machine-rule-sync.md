@@ -61,6 +61,11 @@
 - dsh：本机 shell 无凭据，CLI 探针按 `platform_na` 留痕；判据是 dsh 新会话 baseline 出现 `Instructions from: ~/.dsh/AGENTS.md` 来源段（`rules/global/platforms/dsh.md`）。2026-11-05 `host_loaded` 已证：官方 ACP headless 真实会话日志取证该来源段，另经桌面 UI 探针复核（evidence 见 `artifacts/work/global-rules-dsh-20261105/`）；`live_accepted` 留自然验收。技能共享槽 `~/.agents/skills` 的加载本机 shell 侧按 `platform_na` 记录，复测条件=桌面侧。契约依据为安装包内置插件文档与官方仓 [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)（2026-11-06 核验；developer preview，契约可能随版变更）。
 - 依据：[Codex instructions](https://developers.openai.com/codex/guides/agents-md) 与本机 `codex-cli 0.159.2` help（2026-10-25）；其余宿主入口按当前安装包与 help 核对，不把历史已知故障视为当前探针结果。
 
-## 5. 证据与回滚
+## 5. 全量核对节奏（降频判据）
+- 常规健康核对用只读巡检（`.\skills.ps1 doctor`、`global-rules-check`），不构成一轮全量审计。
+- 五宿主增量核对与全渠道风控审查不做固定周期全量重跑：按季度封顶，或由事件触发——宿主大版本升级或回滚、技能/MCP 新装或卸载、风控事件（封号/限流/降智）、配额异常、新机迁移。
+- 触发时按第 4 节探针与 `docs/risk-forensics/` 取证工具包执行；结论先与上一轮留痕比对，零漂移即收口，不为“更全面”扩测。
+
+## 6. 证据与回滚
 - 留证：apply 的 `receipt.json`（schema v2）与第二次 `global-rules-check` 输出；普通同步不为它新增审计文档。
 - 回滚：用户级规则用 `global-rules-rollback --receipt ... --token <receipt.rollback.required_token>` 精确撤销；目标仓规则用 `git revert` 撤销对应切片。
