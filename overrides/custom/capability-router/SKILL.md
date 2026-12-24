@@ -1,6 +1,6 @@
 ---
 name: capability-router
-description: Find an explicitly named skill missing from visible skills, or a specialist workflow absent from them; validate its exact dependency closure before loading. Use for implicit specialist requests too, including evidence-based design interviews. Not a routine preflight.
+description: Find an explicitly named skill missing from visible skills or a specialist workflow none of them covers; validate its exact dependency closure before loading. Also for implicit specialist requests such as design interviews. Not a routine preflight.
 ---
 
 # Capability router
