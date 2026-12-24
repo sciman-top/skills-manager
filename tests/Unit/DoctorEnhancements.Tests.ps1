@@ -272,6 +272,74 @@ Describe "Doctor Enhancements" {
         }
     }
 
+    Context "Test-DoctorHostRootLinkTargets" {
+        It "accepts junction targets inside the managed source" {
+            $base = Join-Path $TestDrive 'link-ok'
+            $managedRoot = Join-Path $base 'agent'
+            $target = Join-Path $managedRoot 'capability-router'
+            $hostRoot = Join-Path $base 'skills'
+            New-Item -ItemType Directory -Force -Path $target | Out-Null
+            Set-Content -LiteralPath (Join-Path $target 'SKILL.md') -Value '# managed router'
+            New-Item -ItemType Directory -Force -Path $hostRoot | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $hostRoot 'capability-router') -Value $target | Out-Null
+
+            $result = Test-DoctorHostRootLinkTargets -HostRoot $hostRoot -ExpectedSkillNames @('capability-router') -ManagedSourceRoot $managedRoot
+
+            $result.ok | Should -BeTrue
+            @($result.escaped).Count | Should -Be 0
+        }
+
+        It "flags resolvable junction targets that escape the managed tree" {
+            $base = Join-Path $TestDrive 'link-escaped'
+            $foreign = Join-Path $base 'skills-manager-old\agent\capability-router'
+            $managedRoot = Join-Path $base 'agent'
+            $hostRoot = Join-Path $base 'skills'
+            New-Item -ItemType Directory -Force -Path $foreign | Out-Null
+            Set-Content -LiteralPath (Join-Path $foreign 'SKILL.md') -Value '# stale router copy'
+            New-Item -ItemType Directory -Force -Path $managedRoot | Out-Null
+            New-Item -ItemType Directory -Force -Path $hostRoot | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $hostRoot 'capability-router') -Value $foreign | Out-Null
+
+            $result = Test-DoctorHostRootLinkTargets -HostRoot $hostRoot -ExpectedSkillNames @('capability-router') -ManagedSourceRoot $managedRoot
+
+            $result.ok | Should -BeFalse
+            @($result.escaped) | Should -Be @('capability-router')
+            ($result.warnings -join "`n") | Should -Match '越界'
+        }
+
+        It "ignores non-declared entries so user assets are not flagged" {
+            $base = Join-Path $TestDrive 'link-userasset'
+            $foreign = Join-Path $base 'elsewhere\synced'
+            $managedRoot = Join-Path $base 'agent'
+            $hostRoot = Join-Path $base 'skills'
+            New-Item -ItemType Directory -Force -Path $foreign | Out-Null
+            Set-Content -LiteralPath (Join-Path $foreign 'SKILL.md') -Value '# user asset'
+            New-Item -ItemType Directory -Force -Path $managedRoot | Out-Null
+            New-Item -ItemType Directory -Force -Path $hostRoot | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $hostRoot 'synced') -Value $foreign | Out-Null
+
+            $result = Test-DoctorHostRootLinkTargets -HostRoot $hostRoot -ExpectedSkillNames @('capability-router') -ManagedSourceRoot $managedRoot
+
+            $result.ok | Should -BeTrue
+        }
+
+        It "ignores unreachable targets because Test-DoctorColdSkillForm already reports them" {
+            $base = Join-Path $TestDrive 'link-dangling'
+            $target = Join-Path $base 'target-skill'
+            $managedRoot = Join-Path $base 'agent'
+            $hostRoot = Join-Path $base 'skills'
+            New-Item -ItemType Directory -Force -Path $target | Out-Null
+            New-Item -ItemType Directory -Force -Path $managedRoot | Out-Null
+            New-Item -ItemType Directory -Force -Path $hostRoot | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $hostRoot 'research') -Value $target | Out-Null
+            Rename-Item -LiteralPath $target 'target-skill-moved'
+
+            $result = Test-DoctorHostRootLinkTargets -HostRoot $hostRoot -ExpectedSkillNames @('research') -ManagedSourceRoot $managedRoot
+
+            $result.ok | Should -BeTrue
+        }
+    }
+
     Context "Get-DoctorProjectionHostRoots" {
         It "collects multiple distinct roots per host without a conflict signal" {
             $codexRoot = Join-Path $TestDrive 'roots\codex-skills'
