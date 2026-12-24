@@ -277,6 +277,45 @@ function Test-DoctorColdSkillForm {
     return $result
 }
 
+function Test-DoctorHostRootLinkTargets {
+    # A declared skill projected as a junction whose target still resolves
+    # passes the declared-vs-projected diff above even when the target escapes
+    # the managed tree (old repo location, foreign copy).  The host then lists
+    # the right name and cold-loads a stale catalog through it while doctor
+    # stays green, so a declared skill must only pass when its junction target
+    # stays inside the managed source.  Unreachable targets and copy-form
+    # entries stay in Test-DoctorColdSkillForm; this check is only about
+    # resolvable-but-out-of-tree targets of expected skills.  Entries outside
+    # the expected set are user assets and are not flagged here.
+    param(
+        [Parameter(Mandatory = $true)][string]$HostRoot,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$ExpectedSkillNames,
+        [Parameter(Mandatory = $true)][string]$ManagedSourceRoot
+    )
+    $result = [ordered]@{ ok = $true; warnings = @(); escaped = @() }
+    if (-not (Test-Path -LiteralPath $HostRoot -PathType Container)) { return $result }
+    if (-not (Test-Path -LiteralPath $ManagedSourceRoot -PathType Container)) { return $result }
+    $managedPrefix = $ManagedSourceRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    foreach ($name in @($ExpectedSkillNames)) {
+        $dir = Join-Path $HostRoot $name
+        $item = $null
+        try { $item = Get-Item -LiteralPath $dir -Force -ErrorAction Stop } catch { $item = $null }
+        if ($null -eq $item) { continue } # absence is already reported by the projection diff
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) { continue } # copy form is reported by Test-DoctorColdSkillForm
+        $targets = @($item.Target | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+        if ($targets.Count -eq 0) { continue } # missing target is reported by Test-DoctorColdSkillForm
+        $linkTarget = [string]$targets[0]
+        $resolvedLinkTarget = if ([IO.Path]::IsPathRooted($linkTarget)) { [IO.Path]::GetFullPath($linkTarget) } else { [IO.Path]::GetFullPath((Join-Path $HostRoot $linkTarget)) }
+        if (-not (Test-Path -LiteralPath $resolvedLinkTarget)) { continue } # unreachable is reported by Test-DoctorColdSkillForm
+        if (-not $resolvedLinkTarget.StartsWith($managedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $result.escaped += $name
+            $result.warnings += ("{0}: junction 目标越界: {1}（受管树外的可解析副本会让冷发现命中陈旧内容）" -f $name, $resolvedLinkTarget)
+            $result.ok = $false
+        }
+    }
+    return $result
+}
+
 function Test-DoctorColdCatalogHealth {
     # Repo-side cold catalog health, independent of any host: the neutral and
     # router-embedded mirrors must exist and stay byte-identical, and catalog
@@ -607,6 +646,9 @@ function Get-DoctorSkillProjectionConsistency {
                 $coldForm = Test-DoctorColdSkillForm -HostRoot $hostRoot -ExpectedSkillNames $expectedNames
                 foreach ($coldWarning in $coldForm.warnings) { $result.warnings += ("{0}: {1}" -f $hostName, $coldWarning) }
                 if (-not $coldForm.ok) { $result.ok = $false }
+                $linkTargets = Test-DoctorHostRootLinkTargets -HostRoot $hostRoot -ExpectedSkillNames $expectedNames -ManagedSourceRoot ([string]$managedSource)
+                foreach ($linkWarning in $linkTargets.warnings) { $result.warnings += ("{0}: {1}" -f $hostName, $linkWarning) }
+                if (-not $linkTargets.ok) { $result.ok = $false }
             }
         }
         $coldCatalog = Test-DoctorColdCatalogHealth -ManagedSourceRoot ([string]$managedSource)
