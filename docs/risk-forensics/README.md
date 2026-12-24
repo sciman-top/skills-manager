@@ -49,6 +49,17 @@
 - **CRLF 文件查"混合换行"要查孤立换行符**：相邻行之间天然出现 `\n\r` 序列，按序列判断必然误报；正则用孤立 LF（`(?<!\r)\n`）与孤立 CR（`\r(?!\n)`）。
 - **Windows（msys 环境）没有 `stdbuf`**：需要无缓冲读子进程输出时，改用 pwsh 直读管道或 Python `-u`，勿照搬 Linux 配方。
 
+### 2026-12-24 追加（全渠道风控复核轮）
+
+- **Cockpit 1.6.8 切号与轮询的日志口径**：切号行签名 `[AG Switch] run=N stage=start|close|launch`，`stage=close` 行数≈完成次数；`stage=finish transaction=failed reason=client_version` 是客户端版本校验失败（非账号错误），界面连点会重复触发上游调用。配额轮询量看 `quota_observations` 按日计数：主窗口开着的 30 秒节流之外，关到托盘后实测 4–12 次/日。
+- **Cockpit 账号没有 CLI 删除入口**：`cockpit-cli-bundled.exe account` 只有 list/quota/switch/codex-status/tags/groups；同一账号同时落在 `*\accounts\*.json` 信封、`*_accounts.json` 索引、`*_accounts.sqlite` 与 `account_store.sqlite`，只删信封可能被索引回填——删除走 UI。
+- **`codex-temp-login\<uuid>\auth.json` 会残留已移除账号的 OAuth 令牌**，同目录的 `.pending-cleanup.json` 只是登记；该目录含超长路径、只读 git pack 与目录联接，整树跨盘搬运会半途失败，只搬凭据文件并逐个核对哈希。
+- **`backups\behavior\` 是 Codex 增强的回滚点库，不是陈旧备份**（按 `backup-YYYYMMDD-*` 持续新增）；陈旧手工备份按各目录内最新文件 mtime 判龄，别按目录总大小。
+- **公网入站放行规则不止一组**：安装器给 `cockpit-tools.exe`、`cockpit-tools-local.exe`（`Cockpit Tools Local` 目录）与 `cockpit-cliproxy.exe` 各建 TCP/UDP 入站放行；只处理前者会漏后两者，须按 DisplayName 逐个核对并补 19529 的 Block 规则。
+- **w32tm 状态"未同步 / Local CMOS Clock"不等于时钟偏差大**：`0x9` 特殊轮询 + `SpecialPollInterval=32768`（9.1 h）时，开机后首个样本只记事件 37，约 9 小时后第二次轮询才记事件 35 并校正（实测间隔 9h05m、校正量 1.47 s）；时钟准确性另用 HTTP Date 头复核。缩短 `SpecialPollInterval` 后开机进入同步态的耗时仍待下次开机验证。
+- **WorkBuddy CN 日志的四类假阳性**：`"ageMs":11128`、`elapsed=6004ms`、`[WecomA&A] token-exchange ← HTTP 403 … not a wecom-sourced tenant`（客户端自身的企微令牌交换）、`[Jev] … catalog.signature.json 失败: HTTP 403`；`logs\` 下目录名混用多种格式，须逐行取时间戳再筛日期。
+- **取证脚本的凭据卫生**：toml/json 解析出的对象必须整体过打码函数再输出，禁止用 `%s`/f-string 直接格式化解析结果（12-24 实战把 `~/.grok/config.toml` 的 model dict 原样打印，一把中转 key 明文进了会话）。
+
 ## 完整方法论与裁决史
 
 见 ZCode 项目记忆 `risk-control-audit-20261217`（含外部条款底座、各渠道执法态势、历轮裁决与回滚链）。
