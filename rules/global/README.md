@@ -62,3 +62,5 @@ Get-ChildItem 'D:\CODE' -Directory | Where-Object { $_.Name -ne 'external' } | F
 ```
 
 若目标仓存在未提交业务改动，核对 `git diff --cached --name-only` 为空后仅用显式路径 `git add -- AGENTS.md CLAUDE.md GEMINI.md` 单独提交规则变更，不混入业务文件。
+
+同一轮顺手核对各仓 CI 健康：`pwsh -NoProfile -File docs/hygiene-forensics/Get-CiStatus.ps1 -RepoPath <repo> -Commits 10`。同一检查在连续多个提交上失败即门禁已失效（之后每个提交都静默继承红），巡检报告须列出并按父提交归因，不得因「不是本轮引起」略过。只由 PR 事件触发的仓（如本仓）在分支提交上没有检查记录，以已合并 PR 的检查为准。
