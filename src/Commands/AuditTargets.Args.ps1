@@ -184,7 +184,7 @@ function Show-AuditTargetsCommandHelp {
     Write-Host "  .\skills.ps1 审查目标 列表"
     Write-Host "  .\skills.ps1 审查目标 目标列表"
     Write-Host "  .\skills.ps1 审查目标 扫描 [--query <user-goal>] [--out <dir>] [--force] [--skip-dirty] [--no-reuse]"
-    Write-Host "    （--skip-dirty：在途修改仓跳过扫描并结转最近快照；--no-reuse/--force：HEAD 未变也不复用快照，全量重采）"
+    Write-Host "    （在途修改仓默认跳过扫描并结转最近快照，--skip-dirty 为同义别名；--force：含脏仓在内全部实扫，兼作无快照仓的播种；--no-reuse：HEAD 未变也不复用快照）"
     Write-Host "  .\skills.ps1 审查目标 预检 --run-id <run-id>"
     Write-Host "  .\skills.ps1 审查目标 预检 --recommendations <file>"
     Write-Host "  .\skills.ps1 审查目标 校验预演 --recommendations <file> --dry-run-ack ""我知道未落盘"""
