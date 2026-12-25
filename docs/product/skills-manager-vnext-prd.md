@@ -1,6 +1,6 @@
 # skills-manager PRD
 
-**最后更新**：2026-11-05（全局规则宿主扩至六份，新增 DeepSeek Harness/dsh）。
+**最后更新**：2026-12-26（目标仓审查的 apply 链列入 §3.1 冻结面；CI 触发口径对齐 `ci.yml`）。
 
 ## 1. 产品目标
 
@@ -14,7 +14,7 @@
 
 1. 浏览、安装、卸载、更新和锁定技能。
 2. 管理 MCP server 清单及目标配置。
-3. 扫描目标仓与当前技能/MCP，生成可审阅建议，并在显式授权后应用。
+3. 扫描目标仓与当前技能/MCP，生成可审阅建议；经 apply 链落盘属于 §3.1 冻结面。
 4. 审查全局/项目规则：单仓规则在 reviewed desired file 下计划与应用；全局规则经 `global-rules-*` 投影与回滚。
 5. 把最小技能集合投影给宿主，同时保留完整可移植 catalog 供显式发现。
 
@@ -30,7 +30,7 @@
 - canonical skill inventory、native projection（metadata budget 与 description 截断复用宿主原生能力）
 - host-selected `capability-router` cold discovery/policy validation when visible metadata is insufficient
 - 可由宿主/operator 调度的 skills-only maintenance runner
-- build、focused tests、contract/invariant checks、risk-triggered full gate；CI 与本地共用 `resolve-gate-profile.ps1`，本地默认 auto。未跟踪文件参与同一分类：文档走 docs，规则走专项测试，已映射源码走行为测试；未知路径、未映射源码、风险变更或分类失败才选 full。main push 与 PR 共用策略，发布标签运行 full。
+- build、focused tests、contract/invariant checks、risk-triggered full gate；CI 与本地共用 `resolve-gate-profile.ps1`，本地默认 auto。未跟踪文件参与同一分类：文档走 docs，规则走专项测试，已映射源码走行为测试；未知路径、未映射源码、风险变更或分类失败才选 full。tag push 与 PR 共用同一入口，标签运行 full；main 分支 push 不触发 CI。
 
 ### 不包含
 
@@ -49,6 +49,7 @@
 下列能力仍在仓库中，但不属于 §2 的核心任务，也不是日常主链。修复真实故障可以做；新增功能、扩大范围或接入日常主链，须先由用户明确解冻：
 
 - 冷技能路由（`capability-router`、CSR 系列）：工程冻结。治理层（场景矩阵、receipt verifier、验收 runbook 与路线图）已移除，仅保留 router 与冷发现 catalog。
+- 目标仓审查的 apply 链（recommendations 的 preflight / dry-run / apply / compensation 及对应 receipt 段，`FR-AUD-003` 至 `FR-AUD-005`）：工程冻结。本机 2026-04-19 至 2026-12-25 的 133 份回执中 `apply` 段非空数为 0（dry-run 32 次）。扫描、快照与 recommendations 生成（`FR-AUD-001`、`FR-AUD-002`）不在冻结范围，按 dual-machine-rule-sync runbook 第 5 节的节奏使用。
 
 已退休：跨宿主模型编排、独立 preset 工具、自定义子代理投影（原 `src/Application/NativeAgentBridge.ps1` 与 `overrides/resources/native-agent-bridge/`）及冷路由专用 ExecutionAdmission 均在 2026-11-28 按用户裁决移除；模型、effort、子代理、权限和 sandbox 归各宿主原生管理。历史设计见 [docs/archive/README.md](../archive/README.md)。
 

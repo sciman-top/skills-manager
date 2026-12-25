@@ -112,7 +112,7 @@ Windows ACL 写入先在无敏感内容的临时文件验证授权主体、读�
 - 守卫脚本：`scripts/guard-generated.ps1`（两个宿主共用同一副本）与 `scripts/guard-stop-verification.ps1`，覆盖范围与限制见 [宿主 Hook 强制面](../runbooks/agent-hook-enforcement.md)。
 - 门禁：`scripts/quality/run-local-quality-gates.ps1`，选档以 `resolve-gate-profile.ps1` 为准。
 - 全局规则宿主：六份（9.93 起新增 dsh）。dsh 只投影 `~/.dsh/AGENTS.md`，共享槽 `~/.agents/AGENTS.md` 保持空缺；技能面仍五宿主共享 `~/.agents/skills`，dsh 天然流入。真源见 `rules/global/README.md` 与 `rules/global/platforms/dsh.md`。
-- 已知缺口：dsh 没有 hooks 机制，守卫只能覆盖 Codex 与 Claude Code；PR 章程仍为表单式校验（只查占位符，不查语义）。
+- 已知缺口：守卫当前只接线 Codex 与 Claude Code。ZCode 与 Antigravity 支持 hooks 但未接这两个守卫，dsh 没有 hooks 机制，WorkBuddy 的 hooks 能力未核实；这些宿主上的最终裁决是 pre-commit 与 CI。ZCode 的接线留给真实事故触发：出现一次 ZCode 会话手改生成物、绕过 pre-commit 并漏到 CI 之后，再把同一 `scripts/guard-generated.ps1` 接到 `<repo>/.zcode/config.json`。PR 模板的准入三问与 Removed 行不做机器校验，CI 只校验新增文件对应的 `new-surface` 标签。
 
 ## 7. 依据
 
@@ -132,3 +132,4 @@ Windows ACL 写入先在无敏感内容的临时文件验证授权主体、读�
 - OpenAI Codex 文档域迁移：`developers.openai.com/codex` 全站 308 永久迁移至 `learn.chatgpt.com`（2026-12-03 核实，本节旧域链接已改写为新域名）；官方扩展面现为 MCP、Skills & Plugins、Build skills、Hooks、Site tools (WebMCP)、Record & Replay 与 Subagents/Rules，插件另有提交审核通道与企业 GitHub 同步入口。 <https://learn.chatgpt.com/docs>
 - ZCode 技能预算官方口径：已启用技能过多会导致 description 被精简、降低自动调用准确性，应只启用常用技能；`~/.agents/skills` 为官方兼容目录；`description` 上限 1,024 字符。 <https://zcode.z.ai/cn/docs/skill>
 - Antigravity 官方扩展面：skills、rules、subagents、MCP、plugins 与 marketplace、hooks、sidecars；支持从 Claude Code、Codex、Cursor、Gemini CLI 导入 MCP、skills 与 rules。 <https://antigravity.google/docs>
+- ZCode hooks：恰好七个事件（`SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PermissionRequest`、`PostToolUse`、`PostToolUseFailure`、`Stop`）；退出码 2 在可阻止的事件中视为拒绝，在 `Stop` 中表示要求继续一轮（最多连续 3 次）；配置文件 hook 需 `hooks.enabled: true`。 <https://zcode.z.ai/cn/docs/hooks>（2026-12-26 读取）

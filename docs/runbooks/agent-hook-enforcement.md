@@ -46,6 +46,7 @@ Codex 侧首次使用需要在 `/hooks` 审查并信任这些 hook；hook 定义
 
 - hook 是护栏，不是完整边界（Codex 官方文档同此表述）；最终裁决是 CI。
 - 没有 hooks 机制的宿主（当前为 DSH）只能靠沙箱模式与审批策略，不能用本文的守卫。
+- ZCode 原生支持 hooks（`PreToolUse` 退出码 2 即阻断；配置文件 hook 需 `hooks.enabled: true`），当前没有接线，最终裁决同样是 pre-commit 与 CI。出现一次 ZCode 会话手改生成物、绕过 pre-commit 并漏到 CI 的真实事故后，再把同一 `scripts/guard-generated.ps1` 接到 `<repo>/.zcode/config.json`；接线前按 ZCode 的 hook 诊断指南核对 stdin 载荷字段。
 - `Stop` 钩子有连续阻断上限（Claude `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`，默认 8），
   达到上限后宿主会放行本轮。
 - 证据判定是形式检查。它挡的是"没跑任何检查就宣称完成"，不是"证据本身正确"。
@@ -90,4 +91,4 @@ pwsh -NoProfile -File .\tests\run.ps1 -TestPath tests/Unit/StopGuardHook.Tests.p
 复跑真实探针时用 `codex exec --dangerously-bypass-hook-trust --sandbox workspace-write`，
 并把目标限定为一个可丢弃的生成物路径；结束后核对该文件哈希未变。
 
-依据：[Codex hooks](https://learn.chatgpt.com/docs/hooks) · [Claude Code best practices](https://code.claude.com/docs/en/best-practices)（均为 2026-11-06 读取）。
+依据：[Codex hooks](https://learn.chatgpt.com/docs/hooks) · [Claude Code best practices](https://code.claude.com/docs/en/best-practices)（均为 2026-11-06 读取）· [ZCode hooks](https://zcode.z.ai/cn/docs/hooks)（2026-12-26 读取）。
