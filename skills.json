@@ -539,7 +539,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@upstash/context7-mcp@3.2.3"
+        "@upstash/context7-mcp@4.9.20"
       ],
       "startup_timeout_sec": 120
     },
@@ -580,7 +580,7 @@
       "transport": "stdio",
       "command": "npx",
       "args": [
-        "@playwright/mcp@0.0.78",
+        "@playwright/mcp@0.0.88",
         "--isolated"
       ]
     }
