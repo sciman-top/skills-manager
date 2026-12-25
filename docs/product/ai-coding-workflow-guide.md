@@ -119,7 +119,7 @@ Windows ACL 写入先在无敏感内容的临时文件验证授权主体、读�
 - OpenAI Codex Prompting：Codex 任务应说明想要的行为、相关代码或复现、约束和验证方式；复杂任务可先用 `/plan`，修 bug 后运行最小相关检查并报告命令与结果。 <https://learn.chatgpt.com/docs/prompting>
 - OpenAI Prompting GPT-6.2 in Codex：按调查深度匹配 reasoning effort；多代理仅用于可独立推进的并行部分；UI/视觉产物按真实呈现尺寸核对交互；收口时停止自己启动的后台任务并清理不再需要的临时文件。 <https://learn.chatgpt.com/guides/prompting-gpt-6-2-astra>
 - OpenAI Codex `AGENTS.md`：Codex 每次运行会按全局到项目目录逐层组合指令，默认上限 32 KiB；项目事实应按目录就近放置，格式化与 lint 留给 CI。 <https://learn.chatgpt.com/docs/agent-configuration/agents-md>
-- OpenAI Codex Build skills：技能采用渐进披露，初始只加载名称、描述和路径；应保持单一职责、描述聚焦触发意图、使用显式输入输出的命令式步骤并测试触发范围；触发匹配依赖 description。 <https://learn.chatgpt.com/docs/build-skills>
+- OpenAI Codex Build skills：技能采用渐进披露；应保持单一职责，描述写明何时用与何时跳过，使用显式输入输出的命令式步骤，并用应选中/应跳过的提示词测试触发范围。Codex CLI 0.176.0 起默认在初始技能列表中只放名称与路径、省略描述（`[features]` 下 `omit_skill_descriptions = false` 可恢复），隐式调用时模型按名称是否匹配任务选技能；触发条件只出现在描述里的技能，要么显式点名，要么改用能描述任务的名称。默认常驻的六个技能名称均能对应其任务，无需为此改名；新行为为官方文档口径，本仓未实测。 <https://learn.chatgpt.com/docs/build-skills>（2026-12-26 读取）
 - Claude Code hooks：已扩至约 40 个事件、5 类 handler（command/http/mcp_tool/prompt/agent），PermissionRequest/Denied 为内建权限事件；`PreToolUse` 可用退出码 2 或 `permissionDecision: deny` 阻断；`Stop` 可阻止结束，需防循环。 <https://code.claude.com/docs/en/hooks>（2026-12-24 读取）
 - Claude Code 最佳实践：区分模型判断与宿主确定性约束；只写仓库里找不到的上下文；给 AI 一个可运行的 pass/fail 检查；要求命令、输出或截图作为证据；用未参与实现的 fresh context 审查 spec；淘汰全大写强调、目录树复述和无效子代理转包等旧习惯。 <https://code.claude.com/docs/en/best-practices>
 - Anthropic auto mode：人工审批被实测证伪——用户对 93% 的手动审批一律接受；改用分级强制（只读白名单与项目内编辑直通，其余过模型分类器，FPR 0.4%，官方坦承对真实过激动作漏报 17%），拦截后 deny-and-continue 让代理改走更安全路径，连续 3 次或累计 20 次升级人工。这是"确定性强制优先于文字"（§1 第 4 条）的官方实证。 <https://www.anthropic.com/research/claude-code-auto-mode>（2026-03-25 发布，2026-12-24 核验）
