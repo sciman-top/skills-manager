@@ -668,6 +668,119 @@ function 更新单技能(
     }
 }
 
+function Get-SupplyTripwirePatterns {
+    # 供给内容 tripwire 模式表（2026-12-25 裁决）：针对上游物化内容的 prompt 级
+    # 注入/载荷指标，覆盖 Vercel 2026-12-21 公告的 LeaderboardCoup 类事件
+    # （surge.sh 托管 + 窃取浏览器口令/会话 Cookie/钱包数据）与常见下载执行链。
+    # 高精度优先：误报会让当周 freshness fail-closed 卡住，表必须短而准；
+    # 语义级注入由回溯审查兜底，不在此表范围。
+    @(
+        @{ id = 'surge_sh_hosting';      pattern = 'surge\.sh' }
+        @{ id = 'ps_invoke_expression';  pattern = 'Invoke-Expression|\biex\b' }
+        @{ id = 'pipe_to_sh';            pattern = '(curl|wget|irm|iwr|Invoke-WebRequest|Invoke-RestMethod)\b[^\r\n]{0,160}\|\s*(ba|z|da)?sh\b' }
+        @{ id = 'pipe_to_ps';            pattern = '(curl|wget|irm|iwr|Invoke-WebRequest|Invoke-RestMethod)\b[^\r\n]{0,160}\|\s*(iex|powershell|pwsh)\b' }
+        @{ id = 'certutil_urlcache';     pattern = 'certutil[^\r\n]{0,40}urlcache' }
+        @{ id = 'bitsadmin_transfer';    pattern = 'bitsadmin[^\r\n]{0,20}/transfer' }
+        @{ id = 'decode_and_execute';    pattern = '(FromBase64String|FromBase64)[^\r\n]{0,80}(Invoke-Expression|\biex\b|Start-Process)|((Invoke-Expression|\biex\b)[^\r\n]{0,80}(FromBase64String|FromBase64))' }
+        @{ id = 'browser_credential_db'; pattern = 'Login Data|Web Data' }
+        @{ id = 'cred_file_paths';       pattern = '\.ssh[/\\](id_rsa|id_ed25519|authorized_keys)|\.aws[/\\]credentials|\.netrc' }
+        @{ id = 'wallet_targets';        pattern = 'MetaMask|wallet\.dat|Electrum' }
+        @{ id = 'browser_session_apis';  pattern = 'document\.cookie|localStorage\.getItem|sessionStorage\.getItem' }
+        @{ id = 'electron_cred_apis';    pattern = 'keytar|safeStorage' }
+    )
+}
+
+function Get-BuildInputScanRoots($cfg) {
+    # 解析全部映射到具体源目录（与构建同一解析器），只扫真正会进 agent/ 的
+    # 内容：vendor 根映射（sync=false）与解析失败的映射交由构建自身报告。
+    $roots = New-Object System.Collections.Generic.List[string]
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $context = New-AgentMappingResolveContext
+    foreach ($m in @($cfg.mappings)) {
+        try {
+            $resolved = Resolve-AgentMappingForAgent $cfg $m $context
+            if ($null -eq $resolved) { continue }
+            if (-not [bool]$resolved.sync) { continue }
+            $src = [string]$resolved.src_full
+            if ([string]::IsNullOrWhiteSpace($src)) { continue }
+            if (-not (Test-Path -LiteralPath $src -PathType Container)) { continue }
+            if ($seen.Add($src)) { $roots.Add($src) | Out-Null }
+        }
+        catch {
+            # 解析失败映射由构建/校验层报告；tripwire 不重复定罪。
+            continue
+        }
+    }
+    return @($roots)
+}
+
+function Invoke-SupplyTripwireScan {
+    param(
+        [string[]]$Roots = @(),
+        [int]$MaxFileBytes = 1048576,
+        [int]$MaxFiles = 8000
+    )
+    $patterns = @(Get-SupplyTripwirePatterns)
+    if ($patterns.Count -eq 0) { return @() }
+    # 空根/空串元素防御：调用方传空数组时直接通过（无输入=无发现面）。
+    $Roots = @($Roots | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+    if ($Roots.Count -eq 0) { return @() }
+    $regexes = @($patterns | ForEach-Object {
+            [pscustomobject]@{ id = [string]$_.id; regex = [regex]::new([string]$_.pattern, 'IgnoreCase') }
+        })
+    $textExtensions = '.md','.markdown','.ps1','.psm1','.psd1','.sh','.bash','.zsh','.py','.js','.mjs','.cjs','.ts','.tsx','.jsx','.json','.yaml','.yml','.toml','.cmd','.bat','.rb','.go','.rs','.txt','.xml','.html','.css','.sql','.java','.kt','.swift','.php','.cs'
+    $violations = New-Object System.Collections.Generic.List[object]
+    $scanned = 0
+    foreach ($root in @($Roots)) {
+        if ($violations.Count -ge 50) { break }
+        $pending = [System.Collections.Generic.Stack[string]]::new()
+        $pending.Push($root)
+        while ($pending.Count -gt 0 -and $violations.Count -lt 50) {
+            $dir = $pending.Pop()
+            $entries = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)
+            foreach ($entry in $entries) {
+                if ($entry.PSIsContainer) {
+                    if (-not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $pending.Push($entry.FullName) }
+                    continue
+                }
+                $ext = [IO.Path]::GetExtension($entry.Name).ToLowerInvariant()
+                if ($textExtensions -notcontains $ext) { continue }
+                if ($entry.Length -gt $MaxFileBytes) { continue }
+                $scanned++
+                if ($scanned -gt $MaxFiles) {
+                    $violations.Add([pscustomobject]@{ file = 'scan_budget'; line = 0; pattern_id = 'scan_budget_exceeded'; root = $root })
+                    return $violations.ToArray()
+                }
+                # Get-ContentUtf8 返回整文件单串（BOM 已剥离）：显式切行才能报行号。
+                $text = $null
+                try { $text = Get-ContentUtf8 $entry.FullName } catch { continue }
+                if ([string]::IsNullOrEmpty([string]$text)) { continue }
+                $lines = @(([string]$text) -split "`r?`n")
+                try {
+                    for ($i = 0; $i -lt $lines.Count; $i++) {
+                        $lineText = if ($null -eq $lines[$i]) { '' } else { [string]$lines[$i] }
+                        if ([string]::IsNullOrEmpty($lineText)) { continue }
+                        foreach ($r in $regexes) {
+                            if ($r.regex.IsMatch($lineText)) {
+                                $violations.Add([pscustomobject]@{
+                                    file = [string]$entry.FullName
+                                    line = ($i + 1)
+                                    pattern_id = $r.id
+                                    root = [string]$root
+                                })
+                                break
+                            }
+                        }
+                        if ($violations.Count -ge 50) { break }
+                    }
+                }
+                catch { continue }
+            }
+        }
+    }
+    return $violations.ToArray()
+}
+
 function 构建Agent($cfg = $null, [switch]$SkipPreflight, $Txn = $null, [switch]$SkipLock) {
     if (-not $SkipLock) {
         return (Invoke-WithSkillManagerProjectionLock -ScriptBlock {
@@ -681,6 +794,26 @@ function 构建Agent($cfg = $null, [switch]$SkipPreflight, $Txn = $null, [switch
         if ($null -ne $Txn -and $Txn.PSObject.Properties.Match('backup_error').Count -gt 0 -and
             -not [string]::IsNullOrWhiteSpace([string]$Txn.backup_error)) {
             return @("build-txn:agent-backup => $($Txn.backup_error)")
+        }
+        # 供给内容 tripwire（2026-12-25 裁决）：上游物化内容经 agent/ 的 junction
+        # 直达五宿主，属 prompt 级输入；在清空/覆盖 agent/ 之前扫描全部映射源
+        # 目录，命中即 fail-closed（agent/ 保持原状、不投影）。overrides 为本地
+        # 自建不在扫描面；-AllowFlaggedContent（全局开关）是显式裁决逃生口，
+        # 语义同 -AllowUnverifiedHostProjection 的 unverified override。
+        $tripwireRoots = @(Get-BuildInputScanRoots $cfg)
+        if ($tripwireRoots.Count -gt 0) {
+            $tripwireHits = @(Invoke-SupplyTripwireScan -Roots $tripwireRoots)
+            if ($tripwireHits.Count -gt 0) {
+                $hitText = (@($tripwireHits | Select-Object -First 8) | ForEach-Object {
+                        "{0}:{1}:{2}" -f $_.file, $_.line, $_.pattern_id
+                    }) -join '; '
+                if ($AllowFlaggedContent) {
+                    Log ("供给 tripwire 命中 {0} 处，已由 -AllowFlaggedContent 显式接受（unverified override）：{1}" -f $tripwireHits.Count, $hitText) "WARN"
+                }
+                else {
+                    return @("supply-tripwire => {0} 处命中内容哨兵模式；agent/ 未改动、未投影。命中：{1}。审阅后修订来源，或显式使用 -AllowFlaggedContent 接受。" -f $tripwireHits.Count, $hitText)
+                }
+            }
         }
         Log "开始构建 Agent..."
         $reusedExistingAgent = $false

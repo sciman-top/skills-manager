@@ -3,6 +3,8 @@
 param(
     [switch]$DryRun
 )
+    [switch]$NoPr
+)
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -39,7 +41,7 @@ function Get-WeeklyTrackedStatus {
     return @($text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
 
-function Write-WeeklyResult([string]$Status, [int]$Changed, [bool]$Persisted, [string]$Reason = '') {
+function Write-WeeklyResult([string]$Status, [int]$Changed, [bool]$Persisted, [string]$Reason = '', [string]$Pr = 'skipped', [string]$PrBranch = '') {
     [pscustomobject][ordered]@{
         schema_version = 1
         command = 'weekly-skills-update'
@@ -49,6 +51,8 @@ function Write-WeeklyResult([string]$Status, [int]$Changed, [bool]$Persisted, [s
         reason = $Reason
         mcp_mutations = 0
         pushed = $false
+        pr = $Pr
+        pr_branch = $PrBranch
     } | ConvertTo-Json -Compress | Write-Output
 }
 
@@ -108,7 +112,40 @@ try {
 
     $finalStatus = @(Get-WeeklyTrackedStatus)
     if ($finalStatus.Count -ne 0) { throw ('Weekly update did not leave a clean tracked worktree: {0}' -f ($finalStatus -join ', ')) }
-    Write-WeeklyResult 'updated' $changed $true
+
+    # 2026-12-25 裁决（用户授权）：锁定提交后自动推 weekly-lock/<日期-时分> 分支
+    # 并开 PR，供人工审阅 lock diff 后合并与双机同步；不合并、不直接推 main、
+    # 不同步 MCP。PR 失败不致命：锁定提交已是本运行的权威产物，状态记入结果。
+    $prStatus = 'skipped'
+    $prBranchName = ''
+    if ($DryRun) {
+        $prStatus = 'skipped_dry_run'
+    }
+    elseif ($NoPr) {
+        $prStatus = 'skipped_no_pr'
+    }
+    else {
+        try {
+            $prBranchName = 'weekly-lock/' + (Get-Date).ToString('yyyyMMdd-HHmm')
+            $prBody = @(
+                '## 周更锁定（自动开启）',
+                '',
+                ('- changed_sources: {0}' -f $changed),
+                '- 本 PR 通常仅含 skills.lock.json 变更（若本机 main 领先远端则一并出现）；请审阅上游 diff 后合并，供另一台机器拉取同步。',
+                '- 合并不自动触发宿主投影（本机已在更新链内生效）。',
+                '',
+                'Removed: N/A'
+            ) -join "`r`n"
+            Invoke-WeeklyNative -FilePath 'git' -Arguments @('-C', $repoRoot, 'push', 'origin', ('HEAD:refs/heads/{0}' -f $prBranchName))
+            Invoke-WeeklyNative -FilePath 'gh' -Arguments @('pr', 'create', '--base', 'main', '--head', $prBranchName, '--title', ('chore: 每周更新技能来源锁定 ({0})' -f (Get-Date).ToString('yyyy-MM-dd')), '--body', $prBody)
+            $prStatus = 'created'
+        }
+        catch {
+            $prStatus = 'failed'
+            Write-Host ('[WARN] weekly PR 步骤失败（锁定提交保留，不影响本机生效）：{0}' -f $_.Exception.Message)
+        }
+    }
+    Write-WeeklyResult 'updated' $changed $true '' $prStatus $prBranchName
 }
 finally {
     if ($transcriptStarted) { Stop-Transcript | Out-Null }

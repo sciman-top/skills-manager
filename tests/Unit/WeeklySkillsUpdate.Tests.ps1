@@ -12,7 +12,12 @@ Describe 'Weekly skills-only update automation' {
         $text | Should -Match "'add', '--', 'skills.lock.json'"
         $text | Should -Match "'-Profile', 'quick', '-Verifier', 'lock'"
         $text | Should -Not -Match '同步MCP'
-        $text | Should -Not -Match "'push'"
+        # 2026-12-25 裁决：锁定提交后自动推 weekly-lock/* 分支并开 PR（不合并），
+        # 但永不直接推 main。
+        $text | Should -Match 'weekly-lock/'
+        $text | Should -Match "'pr', 'create'"
+        $text | Should -Not -Match "push', 'origin', 'main'"
+        $text | Should -Not -Match 'AllowFlaggedContent'
     }
 
     It 'requires a clean main worktree and rejects unexpected tracked writes' {
