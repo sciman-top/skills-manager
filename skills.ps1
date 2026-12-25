@@ -14,6 +14,7 @@ param(
     [string]$OnlySkill = "",
     [switch]$AllowUnverifiedHostProjection,
     [switch]$SkipHostProjection,
+    [switch]$AllowFlaggedContent,
     [Alias('mode')]
     [string]$MigrationMode = '',
     [Alias('out')]

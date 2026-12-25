@@ -207,6 +207,7 @@ Skills 管理器（中文菜单）
   .\skills.ps1 更新 -Plan
   .\skills.ps1 check-updates --json
   .\skills.ps1 更新 -Upgrade
+  .\skills.ps1 更新 -Upgrade -AllowFlaggedContent    （tripwire 命中后显式接受，unverified override）
   .\skills.ps1 锁定
   .\skills.ps1 清理无效映射 [--yes] [--no-build]
   .\skills.ps1 迁移 --mode private-all|rescan [--version <version>] [--out <迁移包.zip>] [--force]
