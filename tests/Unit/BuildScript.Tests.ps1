@@ -108,4 +108,23 @@ Describe "Build script" {
         foreach ($m in [regex]::Matches($thin, "'[^']+\.ps1'")) { [void]$expected.Add($m.Value.Trim("'")) }
         @(Get-ChildItem -LiteralPath $libDir -File -Filter '*.ps1' | Where-Object Name | ForEach-Object Name | Where-Object { -not $expected.Contains($_) }) | Should -Be @()
     }
+
+    # 2026-12-26：build.ps1 只解析 $Files 清单里的 src 源；scripts/ 下的入口（计划任务、
+    # 发布、守卫）只有在被测试真正执行时才暴露解析错误。PR#290 的 param 块语法错误因此
+    # 在 full 档全绿合入。任何 tracked .ps1 带解析错误都会让依赖它的入口当场失败。
+    It "Parses every tracked PowerShell file without syntax errors" {
+        $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+        $tracked = @(& git -C $repoRoot ls-files "*.ps1")
+        $LASTEXITCODE | Should -Be 0
+
+        $broken = [System.Collections.Generic.List[string]]::new()
+        foreach ($relative in $tracked) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $relative), [ref]$tokens, [ref]$errors) | Out-Null
+            if (@($errors).Count -gt 0) { $broken.Add(("{0}: {1}" -f $relative, $errors[0].Message)) }
+        }
+
+        $broken.Count | Should -Be 0 -Because ($broken -join [Environment]::NewLine)
+    }
 }
