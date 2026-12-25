@@ -20,14 +20,7 @@ Describe 'Weekly skills-only update automation' {
         $text | Should -Not -Match 'AllowFlaggedContent'
     }
 
-    # 2026-12-25 回归钉：PR#290 的 param 块语法错误靠文本断言抓不住，
-    # 必须真实解析脚本（解析错误会让周五计划任务当场失败）。
-    It 'parses as valid PowerShell (no syntax errors)' {
-        $tokens = $null
-        $errors = $null
-        [System.Management.Automation.Language.Parser]::ParseFile($runnerPath, [ref]$tokens, [ref]$errors) | Out-Null
-        @($errors).Count | Should -Be 0
-    }
+    # PR#290 的解析回归钉已于 2026-12-26 泛化为 BuildScript.Tests.ps1 的全仓扫描。
 
     It 'requires a clean main worktree and rejects unexpected tracked writes' {
         $text = Get-Content -LiteralPath $runnerPath -Raw -Encoding UTF8
