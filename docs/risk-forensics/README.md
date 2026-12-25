@@ -60,6 +60,18 @@
 - **WorkBuddy CN 日志的四类假阳性**：`"ageMs":11128`、`elapsed=6004ms`、`[WecomA&A] token-exchange ← HTTP 403 … not a wecom-sourced tenant`（客户端自身的企微令牌交换）、`[Jev] … catalog.signature.json 失败: HTTP 403`；`logs\` 下目录名混用多种格式，须逐行取时间戳再筛日期。
 - **取证脚本的凭据卫生**：toml/json 解析出的对象必须整体过打码函数再输出，禁止用 `%s`/f-string 直接格式化解析结果（12-24 实战把 `~/.grok/config.toml` 的 model dict 原样打印，一把中转 key 明文进了会话）。
 
+### 2026-12-26 追加（同题第六轮：增量复核与漏网面）
+
+- **凭据清理清单须含 `~/.codex/auth-profiles/`**：Cockpit 早期的登录档案会把 ChatGPT OAuth（`cockpit-<邮箱>.json`，内含 `tokens`）与 apikey 档案留在这里，历轮清理只扫 `.codex-*` 隔离目录与 `codex-temp-login` 会漏。判活只看字段（`tokens.*` 的 JWT `exp`、`last_refresh`），不读值；Codex 0.174 的二进制不含该路径字样，归档后 `codex login status` 退出码 0，零功能影响。
+- **公网入站放行有第四组程序**：除 `cockpit-tools`、`cockpit-tools-local`、`cockpit-cliproxy` 外，Windows 安全弹窗还会为 Cockpit 内嵌的 `electron_runtime\<ver>\win32-x64\electron.exe` 生成 `TCP/UDP Query User{GUID}…` 规则——按 DisplayName 匹配 `cockpit` 会漏，须按 ApplicationFilter 的 Program 路径含 `.antigravity_cockpit` 过滤。同类 `Query User` 规则本机共 120 条（用户目录程序 70 条、35 个程序），属系统级卫生面，批量处置须单独授权。
+- **Cockpit 账号信封按平台分位置**：AG 信封在根 `accounts\*.json`，其余平台在 `<platform>_accounts\*.json`；信封是加密块（`kind/algorithm/key_id/nonce/ciphertext`），判型看文件名前缀与 sqlite `summaries.plan_type`，别解密。孤儿信封的判据 = sqlite `summaries` 与顶层索引 JSON 的 `accounts` 同时为 0 且日志零引用；这类文件未被占用，运行中直接归档即可，无需停机手术。
+- **`[AG Switch] run=N` 的 run 号在每个 Cockpit 进程重启后从 1 重排**：跨日志统计切号次数按 `stage=start` 的时间戳计数，不能按 run 号去重。
+- **Antigravity `language_server.log` 行首带 `ERROR: logging before google.Init: ` 前缀**：按 `^[IWE]\d{4}` 统计级别会得 0 条假阴性，正则须前缀感知。官方客户端自身约每 5–6 分钟调一次 `loadCodeAssist`/`fetchAvailableModels`，属正常节奏；30 秒节流只出现在 Cockpit 主窗口打开时。
+- **W32time 事件在 `Microsoft-Windows-Time-Service/Operational` 通道**：提供程序名带连字符（`-match 'TimeService'` 假阴性）。真实开机验收实测：服务 +137s 启动并收到样本（System 日志 id 37），+62m17s 记 id 35（Operational 同刻 id 265）进入同步态，满足 `SpecialPollInterval=3600` 下预登记的 70 分钟判据。
+- **WorkBuddy CN 403 的两类噪音签名**：`[Jev] … 拉取 catalog(.signature).json 失败: HTTP 403` 与 `[WecomA2A] token-exchange ← HTTP 403 … not a wecom-sourced tenant`（5.13.x 客户端把旧字面量 `WecomA&A` 写成 `WecomA2A`，按旧字面量过滤会漏）。
+- **ZCode 重试现值**：用户级 `ZCODE_MODEL_RETRY_MAX_RETRIES=2` 加 `ZCODE_MODEL_RETRY_BASE_DELAY_MS=3000`，日志里体现为 `maxAttempts=3`；GLM 个别档位在"主会话 + 2 路子代理"三路并发时即触发 `[1302]`，并行度建议不超过 2。
+- **Git Bash 里调用 `wevtutil /c:N`**：`/c:` 会被 MSYS 路径转换，须 `MSYS_NO_PATHCONV=1`，且其输出是 UTF-16（`grep` 当二进制处理）——改用 `Get-WinEvent -FilterHashtable @{LogName=…; ProviderName='Microsoft-Windows-Time-Service'}` 更稳。
+
 ## 完整方法论与裁决史
 
 见 ZCode 项目记忆 `risk-control-audit-20261217`（含外部条款底座、各渠道执法态势、历轮裁决与回滚链）。
