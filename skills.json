@@ -460,7 +460,7 @@
     },
     {
       "name": "codebase-design",
-      "ref": "391a2701dd948f94f56a39f7533f8eea9a859c87",
+      "ref": "main",
       "skill": "skills\\engineering\\codebase-design",
       "repo": "https://github.com/mattpocock/skills.git",
       "mode": "manual",

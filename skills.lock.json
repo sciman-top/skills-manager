@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": "2026-12-25T12:01:14.0134796Z",
+  "generated_at": "2026-12-25T14:48:39.5971802Z",
   "vendors": [
     {
       "name": "agent-skills-2",
@@ -35,10 +35,10 @@
       "name": "codebase-design",
       "mode": "manual",
       "repo": "https://github.com/mattpocock/skills.git",
-      "ref": "391a2701dd948f94f56a39f7533f8eea9a859c87",
+      "ref": "main",
       "skill": "skills\\engineering\\codebase-design",
       "sparse": true,
-      "commit": "391a2701dd948f94f56a39f7533f8eea9a859c87"
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
     },
     {
       "name": "data-visualization",
