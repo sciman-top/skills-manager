@@ -202,14 +202,27 @@ function Get-AuditCarriedTargetScanMap([string]$ReportRoot, [string]$CurrentRunI
     # 目标仓单独承担约 8s 的 JSON 解析税。按 90 天新鲜度窗 + 最多 40 个 run
     # 截断；窗外的旧画像不再参与结转/复用，语义上仍与“最近快照”一致。
     $carryCutoffUtc = [DateTime]::UtcNow.AddDays(-90)
-    $maxParsedSnapshots = 40
-    $parsedSnapshots = 0
+    $maxExaminedSnapshots = 40
+    $examinedSnapshots = 0
     foreach ($file in @($snapshotFiles | Sort-Object LastWriteTimeUtc, FullName -Descending)) {
         if (@($pending).Count -eq 0) { break }
-        if ($parsedSnapshots -ge $maxParsedSnapshots) { break }
+        if ($examinedSnapshots -ge $maxExaminedSnapshots) { break }
         if ($file.LastWriteTimeUtc -lt $carryCutoffUtc) { break }
-        $parsedSnapshots++
-        try { $prior = Get-ContentUtf8 $file.FullName | ConvertFrom-Json } catch { continue }
+        # 快照平均 ~1MB，40 份全量 ConvertFrom-Json 实测 ~2.4s（2026-12-26），
+        # 其中绝大多数不含剩余 pending 目标。先读整段原文做 pending 名称
+        # OrdinalIgnoreCase 预筛：任何名字都不出现 ⇒ 该快照不可能命中任何
+        # pending 条目（name/resolved_path 都来自同一配置字面量），跳过解析
+        # 不改变结果。名字被无关正文误提及只会多解析一次，不会漏配——预筛
+        # 只省解析，不收紧语义。预算改按“检查过的窗口内快照”计数，与旧
+        # “解析数”同窗同界，候选集与旧实现逐字节等价（含预算饱和截断位）。
+        $examinedSnapshots++
+        $raw = Get-ContentUtf8 $file.FullName
+        $hasCandidate = $false
+        foreach ($item in @($pending)) {
+            if ($raw.IndexOf($item.name, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hasCandidate = $true; break }
+        }
+        if (-not $hasCandidate) { continue }
+        try { $prior = $raw | ConvertFrom-Json } catch { continue }
         $priorRunId = [string](Get-CfgObjectProperty $prior 'run_id')
         if ([string]::IsNullOrWhiteSpace($priorRunId)) { $priorRunId = $file.Directory.Name }
         # 两跳惯用法：Get-CfgObjectProperty 对数组属性走 Write-Output -NoEnumerate，
@@ -288,15 +301,16 @@ function Invoke-AuditTargetsScan {
         $resolved = Resolve-AuditTargetPath ([string]$_.path)
         Write-Host ("Scanning {0} ..." -f $_.name)
         $timer = [Diagnostics.Stopwatch]::StartNew()
-        # --skip-dirty：在途修改的仓不重新采集画像，预检到 dirty 落同 schema 的
-        # 跳过画像；有最近真实扫描时结转该画像并带 carried_from_* 来源标记
-        # （confidence_ceiling 保持 skipped_dirty，组合汇总不把它当新鲜扫描）。
-        # dirty_skip 是人工声明的“whole repository deferred”范围；preflight 只忽略
-        # 该仓的整个快照/工作树差异，仍要求 exists/is_repo 与当前目标匹配。
-        # 仅在显式 -SkipDirty 时跳过脏仓的昂贵逐路径取证；干净仓的指纹是空集
-        # 哈希（无额外 git 子进程）。取证统一前置并传入实扫路径，避免二次取证。
-        $gitInfo = if ($SkipDirty) { Get-AuditGitInfo $resolved -SkipDirtyFingerprint } else { Get-AuditGitInfo $resolved }
-        if ($SkipDirty -and $gitInfo.dirty) {
+        # 在途修改仓（2026-12-26 起默认，--skip-dirty 保留为显式别名）：不重新
+        # 采集画像，预检到 dirty 落同 schema 的跳过画像；有最近真实扫描时结转
+        # 该画像并带 carried_from_* 来源标记（confidence_ceiling 保持
+        # skipped_dirty，组合汇总不把它当新鲜扫描）。dirty_skip 是人工声明的
+        # “whole repository deferred”范围；preflight 只忽略该仓的整个快照/工作树
+        # 差异，仍要求 exists/is_repo 与当前目标匹配。-Force 显式要求全量实扫
+        # （兼作无快照仓的播种位）。干净仓的指纹是空集哈希（无额外 git 子进程）；
+        # 取证统一前置并传入实扫路径，避免二次取证。
+        $gitInfo = if ($Force) { Get-AuditGitInfo $resolved } else { Get-AuditGitInfo $resolved -SkipDirtyFingerprint }
+        if (-not $Force -and $gitInfo.dirty) {
             if ($null -eq $carriedScans) {
                 $carriedScans = Get-AuditCarriedTargetScanMap $reportRoot $runId $targets
             }

@@ -897,6 +897,23 @@ $scan.detected.artifact_capabilities | Out-Null
                 $allSkipped.scanned_target_count | Should -Be 0
                 $allSkipped.skipped_target_count | Should -Be 1
                 @($allSkipped.prioritized_needs.primary_needs).Count | Should -Be 0
+
+                # 2026-12-26 起脏仓跳过升为默认：无 -SkipDirty 时同一夹具同样落跳过画像。
+                $resultDefault = Invoke-AuditTargetsScan -OutDir (Join-Path $TestDrive ("skip-dirty-default-{0}" -f $fixtureId))
+                $dirtyDefault = @($resultDefault.scans | Where-Object { $_.target.name -eq "dirty" })[0]
+                $dirtyDefault.scan_coverage.status | Should -Be "skipped"
+                $dirtyDefault.scan_coverage.confidence_ceiling | Should -Be "skipped_dirty"
+                $dirtyDefault.PSObject.Properties.Match("dirty_skip").Count | Should -Be 1
+                $cleanDefault = @($resultDefault.scans | Where-Object { $_.target.name -eq "clean" })[0]
+                @($cleanDefault.detected.package_managers) | Should -Contain "npm"
+
+                # -Force 是播种位：脏仓也全量实扫，指纹齐全，不落 dirty_skip。
+                $resultForce = Invoke-AuditTargetsScan -OutDir (Join-Path $TestDrive ("skip-dirty-force-{0}" -f $fixtureId)) -Force
+                $dirtyForce = @($resultForce.scans | Where-Object { $_.target.name -eq "dirty" })[0]
+                $dirtyForce.scan_coverage.confidence_ceiling | Should -Not -Be "skipped_dirty"
+                $dirtyForce.PSObject.Properties.Match("dirty_skip").Count | Should -Be 0
+                $dirtyForce.git.status_fingerprint | Should -Not -BeNullOrEmpty
+                @($dirtyForce.detected.package_managers) | Should -Contain "npm"
             }
             finally {
                 $script:Root = $oldRoot
@@ -999,6 +1016,20 @@ $scan.detected.artifact_capabilities | Out-Null
                 $profile.scanned_target_count | Should -Be 0
                 $profile.skipped_target_count | Should -Be 1
                 @($profile.target_names) | Should -Contain "dirty"
+
+                # 2026-12-26 起结转同为默认行为：无 -SkipDirty 时同一夹具同样结转。
+                $resultDefault = Invoke-AuditTargetsScan -OutDir (Join-Path $outBase "20261105-120001-000")
+                $defaultScan = @($resultDefault.scans)[0]
+                $defaultScan.scan_coverage.status | Should -Be "carried_forward"
+                $defaultScan.dirty_skip.carried_from_run_id | Should -Be $priorRunId
+                @($defaultScan.detected.package_managers) | Should -Contain "npm"
+
+                # -Force 不结转：脏仓全量实扫，无 carried_from 来源。
+                $resultForce = Invoke-AuditTargetsScan -OutDir (Join-Path $outBase "20261105-120002-000") -Force
+                $forceScan = @($resultForce.scans)[0]
+                $forceScan.scan_coverage.status | Should -Not -Be "carried_forward"
+                $forceScan.PSObject.Properties.Match("dirty_skip").Count | Should -Be 0
+                @($forceScan.detected.package_managers) | Should -Contain "npm"
             }
             finally {
                 $script:Root = $oldRoot

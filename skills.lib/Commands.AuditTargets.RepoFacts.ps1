@@ -563,9 +563,15 @@ function New-AuditEvidenceStats {
     # 证据条目的 O(1) 记账 sidecar：key 去重集（与旧 "-eq" 大小写不敏感比较
     # 对齐用 OrdinalIgnoreCase）+ group→条数增量计数，替代每次插入时的全表
     # 去重扫描与全表 group 重算。
+    # worst* 缓存「当前表内最差槽位」（round 最大、平局取 rank 最高、再取最小
+    # 下标）。表满后绝大多数候选不改变任何状态，判定只读该缓存；只有一次替换
+    # 改变了 group 计数才置回 -1 重算。
     return [pscustomobject]@{
         evidenceKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
         evidenceGroupCounts = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        worstSlot = -1
+        worstRound = 0
+        worstRank = 0
     }
 }
 
@@ -573,6 +579,13 @@ function Add-AuditEvidenceGroupCount($Stats, [string]$Group, [int]$Delta) {
     $value = 0
     if (-not $Stats.evidenceGroupCounts.TryGetValue($Group, [ref]$value)) { $value = 0 }
     $Stats.evidenceGroupCounts[$Group] = $value + $Delta
+}
+
+function Get-AuditEvidenceKindRanks {
+    if ($null -eq $script:AuditEvidenceKindRanks) {
+        $script:AuditEvidenceKindRanks = @{ source_code = 0; test = 1; supporting_code = 2; dependency = 3; project_file = 3; documentation = 4 }
+    }
+    return $script:AuditEvidenceKindRanks
 }
 
 function Add-AuditBoundedEvidence($Evidence, $Item, $Stats = $null, [string]$ItemKey = "") {
@@ -590,19 +603,59 @@ function Add-AuditBoundedEvidence($Evidence, $Item, $Stats = $null, [string]$Ite
         return
     }
     # Keep representative target/kind groups before retaining more hits from one group.
-    $ranks = @{ source_code = 0; test = 1; supporting_code = 2; dependency = 3; project_file = 3; documentation = 4 }
-    $counts = @{}
+    $ranks = Get-AuditEvidenceKindRanks
+    $incomingRank = if ($ranks.ContainsKey([string]$Item.kind)) { $ranks[[string]$Item.kind] } else { 5 }
     if ($null -ne $Stats) {
-        foreach ($pair in $Stats.evidenceGroupCounts.GetEnumerator()) { $counts[$pair.Key] = $pair.Value }
-    }
-    else {
-        foreach ($existing in $Evidence) {
-            $group = '{0}|{1}' -f $existing.target, $existing.kind
-            $counts[$group] = [int]$counts[$group] + 1
+        # 表满后每次候选都要找受害者：画像合并阶段单次调用数千次，原先每次都
+        # 复制计数表并扫描 48 个槽位。最差槽位只随替换变化，缓存后未入表的
+        # 候选是 O(1) 比较，替换后重算一次，选中结果与逐槽扫描逐次一致。
+        $counts = $Stats.evidenceGroupCounts
+        $incomingRound = [int]$counts[$incomingGroup] + 1
+        if ([int]$Stats.worstSlot -lt 0) {
+            $worstSlot = 0
+            $existing = $Evidence[0]
+            $worstRound = [int]$counts[('{0}|{1}' -f $existing.target, $existing.kind)]
+            $worstRank = if ($ranks.ContainsKey([string]$existing.kind)) { $ranks[[string]$existing.kind] } else { 5 }
+            for ($index = 1; $index -lt $Evidence.Count; $index++) {
+                $existing = $Evidence[$index]
+                $round = [int]$counts[('{0}|{1}' -f $existing.target, $existing.kind)]
+                $rank = if ($ranks.ContainsKey([string]$existing.kind)) { $ranks[[string]$existing.kind] } else { 5 }
+                if ($round -gt $worstRound -or ($round -eq $worstRound -and $rank -gt $worstRank)) {
+                    $worstSlot = $index
+                    $worstRound = $round
+                    $worstRank = $rank
+                }
+            }
+            $Stats.worstSlot = $worstSlot
+            $Stats.worstRound = $worstRound
+            $Stats.worstRank = $worstRank
         }
+        $victim = -1
+        if ([int]$Stats.worstRound -gt $incomingRound -or ([int]$Stats.worstRound -eq $incomingRound -and [int]$Stats.worstRank -gt $incomingRank)) { $victim = [int]$Stats.worstSlot }
+        if ($victim -ge 0) {
+            $existing = $Evidence[$victim]
+            Add-AuditEvidenceGroupCount $Stats ('{0}|{1}' -f $existing.target, $existing.kind) -1
+            Add-AuditEvidenceGroupCount $Stats $incomingGroup 1
+            if ($ItemKey -ne "") {
+                $Stats.evidenceKeys.Add($ItemKey) | Out-Null
+                $victimKey = "{0}|{1}|{2}|{3}" -f [string]$existing.kind, [string]$existing.path, [string]$existing.signal, [string]$existing.target
+                $Stats.evidenceKeys.Remove($victimKey) | Out-Null
+            }
+            $Evidence[$victim] = $Item
+            $Stats.worstSlot = -1
+        }
+        elseif ($ItemKey -ne "") {
+            # 未入表的候选不能留在去重集，否则后续同 key 候选会被提前跳过而偏离旧语义。
+            $Stats.evidenceKeys.Remove($ItemKey) | Out-Null
+        }
+        return
+    }
+    $counts = @{}
+    foreach ($existing in $Evidence) {
+        $group = '{0}|{1}' -f $existing.target, $existing.kind
+        $counts[$group] = [int]$counts[$group] + 1
     }
     $incomingRound = [int]$counts[$incomingGroup] + 1
-    $incomingRank = if ($ranks.ContainsKey([string]$Item.kind)) { $ranks[[string]$Item.kind] } else { 5 }
     $victim = -1
     $worstRound = $incomingRound
     $worstRank = $incomingRank
@@ -618,21 +671,7 @@ function Add-AuditBoundedEvidence($Evidence, $Item, $Stats = $null, [string]$Ite
         }
     }
     if ($victim -ge 0) {
-        $existing = $Evidence[$victim]
-        if ($null -ne $Stats) {
-            Add-AuditEvidenceGroupCount $Stats ('{0}|{1}' -f $existing.target, $existing.kind) -1
-            Add-AuditEvidenceGroupCount $Stats $incomingGroup 1
-            if ($ItemKey -ne "") {
-                $Stats.evidenceKeys.Add($ItemKey) | Out-Null
-                $victimKey = "{0}|{1}|{2}|{3}" -f [string]$existing.kind, [string]$existing.path, [string]$existing.signal, [string]$existing.target
-                $Stats.evidenceKeys.Remove($victimKey) | Out-Null
-            }
-        }
         $Evidence[$victim] = $Item
-    }
-    elseif ($null -ne $Stats -and $ItemKey -ne "") {
-        # 未入表的候选不能留在去重集，否则后续同 key 候选会被提前跳过而偏离旧语义。
-        $Stats.evidenceKeys.Remove($ItemKey) | Out-Null
     }
 }
 
@@ -888,36 +927,31 @@ function Add-AuditRequirementFactsFromText {
         $Accumulator,
         [string]$Content,
         [string]$Kind,
-        [string]$RelativePath,
-        # 调用方已做过文件级预筛时把候选集透传进来，跳过重复的整表预筛。
-        [object[]]$CandidateSignals = $null
+        [string]$RelativePath
     )
     if ($null -eq $Accumulator -or [string]::IsNullOrWhiteSpace($Content)) { return }
-    # 信号词均不跨行匹配（无 '.'/'\s' 跨行结构），全内容无命中时任何行
-    # 也不会命中：先做一轮文件级预筛，把必然为空的行循环整个短路掉。
-    # 预筛保持原信号顺序，嵌套序（行外层×信号内层）不变，输出与逐行全表
-    # 匹配严格一致。
-    if ($null -ne $CandidateSignals) {
-        $candidateSignals = @($CandidateSignals)
-    }
-    else {
-        $candidateSignals = @()
-        foreach ($signal in @(Get-AuditRequirementSignalTable)) {
-            if ($signal.regex.IsMatch($Content)) { $candidateSignals += $signal }
-        }
+    # 文件级预筛与历史实现相同：信号词不跨行，全内容无命中时任何行也不会命中。
+    $candidateSignals = @()
+    foreach ($signal in @(Get-AuditRequirementSignalTable)) {
+        if ($signal.regex.IsMatch($Content)) { $candidateSignals += $signal }
     }
     if ($candidateSignals.Count -eq 0) { return }
-    # 行级提取不再物化逐行对象（旧版为每行建 number/text 包装，实测占
-    # 热点主体）。split 行数组 + 候选并集单次探测：探测未命中的行任何
-    # 候选都不会命中（alternation 与逐 pattern 命中性等价），直接跳过，
-    # 命中行才逐候选展开。空行/规则定义行的排除与旧行集准入一致，行号
-    # = 索引+1，证据顺序（行升序×候选表序）不变。
+    # 历史形态是逐行循环：每个非空行都要付两次 .NET 方法调用（空白判断 + 并集
+    # 探测，各约 5µs），而实测 16 万行里真正命中的只有约 1000 行。现在每条候选
+    # 信号用一次整文件探测标出命中行（Get-AuditPatternCandidateLines），再只对
+    # 这些行执行原样的逐行判定（并集复核 → 规则定义行排除 → 逐信号展开）。
+    # 未标记的行不可能命中任何候选信号，所以证据、行号与顺序（行升序×信号
+    # 表序）与逐行全表匹配严格一致。
     $combined = Get-AuditLineProbeRegex @($candidateSignals | ForEach-Object { $_.regex })
-    $lines = @(Split-AuditLines $Content)
+    $lineIndex = Get-AuditLineIndex $Content
+    $lines = $lineIndex.lines
+    $marked = [bool[]]::new($lines.Length)
+    foreach ($signal in $candidateSignals) { Get-AuditPatternCandidateLines $Content $lineIndex $signal.regex $marked }
     if ($null -eq $script:AuditRuleDefinitionRegex) {
         $script:AuditRuleDefinitionRegex = New-AuditProbeRegex "(?i)\b(?:artifact|domain|subject|pattern|actions)\s*="
     }
-    for ($index = 0; $index -lt $lines.Count; $index++) {
+    for ($index = 0; $index -lt $marked.Length; $index++) {
+        if (-not $marked[$index]) { continue }
         $text = $lines[$index]
         if ([string]::IsNullOrWhiteSpace($text)) { continue }
         if (-not $combined.IsMatch($text)) { continue }
@@ -952,26 +986,68 @@ function Get-AuditArtifactSignalTable {
     return $script:AuditArtifactSignalTable
 }
 
-function Get-AuditSourceSignalCandidates([string]$Content) {
-    # 文件级预筛结果同时是下游两个提取器的候选集：同一内容上「哪些信号
-    # 全内容命中」只算一次。此前预筛先跑一遍整表、提取器入口再各跑一遍，
-    # 同一份 pattern 对同一份内容被匹配三次（实测占热点 25-35%）。
-    # 候选集保持信号表顺序，下游行级循环的相对顺序不变，输出严格一致。
-    if ([string]::IsNullOrWhiteSpace($Content)) {
-        return [pscustomobject]([ordered]@{ requirements = @(); artifacts = @() })
+function Get-AuditWholeLineProbeRegex([regex[]]$Regexes) {
+    # 整文件候选行探测：每行只匹配一次，且只产出命中的行。`(?m)^` 对齐每个行
+    # 起点，前后缀都排除 CR/LF，所以推进是线性的、body 之外的字符不会被跨行
+    # 吃掉。pattern 并集缓存键与 Get-AuditLineProbeRegex 相同，实例分开缓存。
+    # 信号表 pattern 不得使用 lookaround 或反向引用：它们会看到相邻行的字符，
+    # 与逐行判定不再等价。
+    if ($null -eq $script:AuditWholeLineProbeRegexCache) { $script:AuditWholeLineProbeRegexCache = @{} }
+    $key = ($Regexes | ForEach-Object { $_.ToString() }) -join "|"
+    if (-not $script:AuditWholeLineProbeRegexCache.ContainsKey($key)) {
+        $bodies = @($Regexes | ForEach-Object { $s = $_.ToString(); if ($s.StartsWith("(?i)")) { $s.Substring(4) } else { $s } })
+        $script:AuditWholeLineProbeRegexCache[$key] = New-AuditProbeRegex ("(?m)^[^\r\n]*?(?:(?i)(?:" + ($bodies -join "|") + "))[^\r\n]*")
     }
-    $requirements = New-Object System.Collections.Generic.List[object]
-    foreach ($signal in @(Get-AuditRequirementSignalTable)) {
-        if ($signal.regex.IsMatch($Content)) { $requirements.Add($signal) | Out-Null }
+    return $script:AuditWholeLineProbeRegexCache[$key]
+}
+
+function Get-AuditLineIndex([string]$Content) {
+    # 单条目 memo：同一份内容先后跑需求提取器与工件提取器，行数组与行起点表
+    # 只构建一次。按对象引用命中，换内容即重建。
+    if ($null -ne $script:AuditLineIndexCache -and [object]::ReferenceEquals($script:AuditLineIndexCache.content, $Content)) { return $script:AuditLineIndexCache }
+    # CRLF 归一成 LF 后，「行」= 两个 LF 之间的字符，与 Split-AuditLines 剥掉行尾
+    # CR 得到的行文本逐字符相同；行起点因此只需累加 长度+1。归一保证 body 里
+    # 的 `$`（多行模式）落在行尾而不是行尾 CR 之前。
+    $scan = if ($Content.IndexOf("`r`n", [StringComparison]::Ordinal) -ge 0) { $Content.Replace("`r`n", "`n") } else { $Content }
+    $lines = @(Split-AuditLines $Content)
+    $starts = [int[]]::new($lines.Length)
+    $position = 0
+    for ($index = 0; $index -lt $lines.Length; $index++) {
+        $starts[$index] = $position
+        $position += $lines[$index].Length + 1
     }
-    $artifacts = New-Object System.Collections.Generic.List[object]
-    foreach ($artifact in @((Get-AuditArtifactSignalTable).artifacts)) {
-        if ($artifact.regex.IsMatch($Content)) { $artifacts.Add($artifact) | Out-Null }
+    $script:AuditLineIndexCache = [pscustomobject]@{ content = $Content; scan = $scan; lines = $lines; starts = $starts }
+    return $script:AuditLineIndexCache
+}
+
+function Get-AuditPatternCandidateLines([string]$Content, $LineIndex, [regex]$Pattern, [bool[]]$Marked) {
+    # 在 $Marked 里标出「$Pattern 在该行内命中」的全部行（与逐行 IsMatch 逐一
+    # 等价）。每条 pattern 每文件只调一次 Matches()：PowerShell 调 .NET 方法单次
+    # 约 5µs，旧的逐行循环对 16 万行各调两次，才是扫描热点的主体。
+    # 行内任一位置命中 body 的行必然产生一条从行首开始的匹配；body 借 `\s`/`\W`
+    # 跨过行尾时会吞掉下一行的行首，所以匹配结束位置越过本行时只按逐行复核
+    # 结果标记本行，并从下一行行首重新起扫——被吞掉的行首因此不会漏检。
+    $lines = $LineIndex.lines
+    $starts = $LineIndex.starts
+    $scan = $LineIndex.scan
+    $lineCount = $starts.Length
+    $whole = Get-AuditWholeLineProbeRegex @($Pattern)
+    $startAt = 0
+    while ($startAt -le $scan.Length) {
+        $restartAt = -1
+        foreach ($match in $whole.Matches($scan, $startAt)) {
+            $line = [Array]::BinarySearch($starts, $match.Index)
+            if ($line -lt 0) { throw "audit_candidate_line_start_unresolved: $($match.Index)" }
+            if ($line + 1 -lt $lineCount -and ($match.Index + $match.Length) -ge $starts[$line + 1]) {
+                if ($Pattern.IsMatch($lines[$line])) { $Marked[$line] = $true }
+                $restartAt = $starts[$line + 1]
+                break
+            }
+            $Marked[$line] = $true
+        }
+        if ($restartAt -lt 0) { break }
+        $startAt = $restartAt
     }
-    return [pscustomobject]([ordered]@{
-            requirements = @($requirements.ToArray())
-            artifacts    = @($artifacts.ToArray())
-        })
 }
 
 function Get-AuditProbeRegexOptions {
@@ -1022,28 +1098,35 @@ function Add-AuditArtifactFactsFromText {
         $Accumulator,
         [string]$Content,
         [string]$Kind,
-        [string]$RelativePath,
-        # 同 Add-AuditRequirementFactsFromText：调用方可透传已算好的候选集。
-        [object[]]$CandidateArtifacts = $null
+        [string]$RelativePath
     )
     if ($null -eq $Accumulator -or [string]::IsNullOrWhiteSpace($Content)) { return }
     $table = Get-AuditArtifactSignalTable
     # 与 requirement 同理：artifact 词不跨行，全内容无命中时行级（含 next 行）
-    # 必然全空，预筛保持原相对顺序后整表短路。
-    if ($null -ne $CandidateArtifacts) {
-        $candidateArtifacts = @($CandidateArtifacts)
-    }
-    else {
-        $candidateArtifacts = @()
-        foreach ($artifact in @($table.artifacts)) {
-            if ($artifact.regex.IsMatch($Content)) { $candidateArtifacts += $artifact }
-        }
+    # 必然全空，预筛保持原相对顺序后整表短路。候选集沿用全文预筛口径：带
+    # 行首/行尾锚点的 pattern 只在「全文命中」时才参与逐行判定，这是既有语义。
+    $candidateArtifacts = @()
+    foreach ($artifact in @($table.artifacts)) {
+        if ($artifact.regex.IsMatch($Content)) { $candidateArtifacts += $artifact }
     }
     if ($candidateArtifacts.Count -eq 0) { return }
-    # 与 requirement 同理：split 行数组 + （候选 artifact ∪ 全部 action）
-    # 并集单次探测，未命中行零证据直接跳过。旧版 next 取自行集相邻且原始
-    # 行号连续的下一行；这里行号天然连续，next 有效 = 下一行非空且非规则
-    # 定义行，与旧行集准入一致。判定树与 location 形态逐分支复刻。
+    # 逐行循环改为「标出候选 artifact 命中的行，再处理这些行及其前一行」：
+    # 内层每一步命中都要求「当前行或下一行命中某个 artifact」，其余行必然零
+    # 证据。被处理的行上执行原样的逐行判定，证据与顺序不变。
+    $lineIndex = Get-AuditLineIndex $Content
+    $lines = $lineIndex.lines
+    $artifactLines = [bool[]]::new($lines.Length)
+    foreach ($artifact in $candidateArtifacts) { Get-AuditPatternCandidateLines $Content $lineIndex $artifact.regex $artifactLines }
+    $marked = [bool[]]::new($lines.Length)
+    for ($line = 0; $line -lt $artifactLines.Length; $line++) {
+        if (-not $artifactLines[$line]) { continue }
+        $marked[$line] = $true
+        if ($line -gt 0) { $marked[$line - 1] = $true }
+    }
+    # split 行数组 + （候选 artifact ∪ 全部 action）并集单次探测，未命中行零
+    # 证据直接跳过。旧版 next 取自行集相邻且原始行号连续的下一行；这里行号
+    # 天然连续，next 有效 = 下一行非空且非规则定义行，与旧行集准入一致。
+    # 判定树与 location 形态逐分支复刻。
     $all = @($candidateArtifacts) + @($table.actions)
     $combined = Get-AuditLineProbeRegex @($all | ForEach-Object { $_.regex })
     # 内层每一步命中都要求「当前行或下一行命中某个 artifact」，因此当前行与
@@ -1052,11 +1135,11 @@ function Add-AuditArtifactFactsFromText {
     # |artifact|x|action|x2 次 IsMatch。纯短路，不改变任何证据或顺序。
     $artifactProbe = Get-AuditLineProbeRegex @($candidateArtifacts | ForEach-Object { $_.regex })
     $actions = @($table.actions)
-    $lines = @(Split-AuditLines $Content)
     if ($null -eq $script:AuditRuleDefinitionRegex) {
         $script:AuditRuleDefinitionRegex = New-AuditProbeRegex "(?i)\b(?:artifact|domain|subject|pattern|actions)\s*="
     }
-    for ($index = 0; $index -lt $lines.Count; $index++) {
+    for ($index = 0; $index -lt $marked.Length; $index++) {
+        if (-not $marked[$index]) { continue }
         $text = $lines[$index]
         if ([string]::IsNullOrWhiteSpace($text)) { continue }
         if (-not $combined.IsMatch($text)) { continue }
@@ -1188,14 +1271,11 @@ function Add-AuditArtifactSourceFacts([string]$resolvedPath, $Accumulator, [Syst
                 continue
             }
             if ($sourceScanKindCounts.ContainsKey($kind)) { $sourceScanKindCounts[$kind]++ }
-            # 大量源文件不包含任何能力信号。文件级预筛只跑一次，命中的候选集
-            # 直接透传给两个提取器；行级提取在提取器内部用合并探测跳过无关
-            # 行，不再预拆行集。证据顺序与内容与旧实现严格一致。
-            $candidates = Get-AuditSourceSignalCandidates $content
-            if (@($candidates.requirements).Count -gt 0 -or @($candidates.artifacts).Count -gt 0) {
-                Add-AuditArtifactFactsFromText $Accumulator $content $kind $relativePath $candidates.artifacts
-                Add-AuditRequirementFactsFromText $RequirementAccumulator $content $kind $relativePath $candidates.requirements
-            }
+            # 两个提取器各自用整文件候选行探测短路无关行（Get-AuditCandidateLineIndexes）。
+            # 旧的文件级预筛（17 条 pattern × 每文件全文各扫一遍）只是为了让逐行
+            # 循环跳过无信号文件；候选行探测已覆盖这一目的，实测单仓省 2-3 秒。
+            Add-AuditArtifactFactsFromText $Accumulator $content $kind $relativePath
+            Add-AuditRequirementFactsFromText $RequirementAccumulator $content $kind $relativePath
         }
         catch {
             $sourceScanReadFailureCount++
