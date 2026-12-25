@@ -101,6 +101,7 @@ function Write-AuditThreeFileBundle {
                     "Classify general and specialized skills by the reviewed task trigger and unique behavior, not by whether this scan calls them a primary need.",
                     "Each recommendation must remain reproducible from snapshot facts and current inspected sources."
                     "When scan_coverage.confidence_ceiling is representative_sample, sample-only signals cannot be treated as complete repository coverage."
+                    "target_scans entries carrying head_reuse.provenance are unchanged-HEAD reuse of a prior clean scan: the content evidence is identical to a fresh scan and counts as fresh; entries with confidence_ceiling=skipped_dirty (dirty_skip) remain deferred and never count as fresh."
                     "A blank query permits repository capability inventory only; task-specific recommendations require an explicit query and target-local evidence."
                 )
                 mutation_policy = "recommendations.json only; host, skill, MCP, target-repository, and provider mutation are outside semantic review."
@@ -196,8 +197,18 @@ function Get-AuditCarriedTargetScanMap([string]$ReportRoot, [string]$CurrentRunI
     $snapshotFiles = @(foreach ($dir in $runDirs) {
         Get-Item -LiteralPath (Join-Path $dir.FullName 'snapshot.json') -ErrorAction SilentlyContinue
     })
+    # “最近真实扫描”按定义只需要近期 run：报告目录会随历史无限增长（本机
+    # 2026-12 实测 220 个 run 目录/150MB），倒序全量解析会让首个触发结转的
+    # 目标仓单独承担约 8s 的 JSON 解析税。按 90 天新鲜度窗 + 最多 40 个 run
+    # 截断；窗外的旧画像不再参与结转/复用，语义上仍与“最近快照”一致。
+    $carryCutoffUtc = [DateTime]::UtcNow.AddDays(-90)
+    $maxParsedSnapshots = 40
+    $parsedSnapshots = 0
     foreach ($file in @($snapshotFiles | Sort-Object LastWriteTimeUtc, FullName -Descending)) {
         if (@($pending).Count -eq 0) { break }
+        if ($parsedSnapshots -ge $maxParsedSnapshots) { break }
+        if ($file.LastWriteTimeUtc -lt $carryCutoffUtc) { break }
+        $parsedSnapshots++
         try { $prior = Get-ContentUtf8 $file.FullName | ConvertFrom-Json } catch { continue }
         $priorRunId = [string](Get-CfgObjectProperty $prior 'run_id')
         if ([string]::IsNullOrWhiteSpace($priorRunId)) { $priorRunId = $file.Directory.Name }
@@ -226,8 +237,39 @@ function Get-AuditCarriedTargetScanMap([string]$ReportRoot, [string]$CurrentRunI
     return $map
 }
 
+function Copy-AuditCarriedDetectedFields($scan) {
+    # 两跳取值：避免 @(<调用>) 把未枚举数组属性包成嵌套数组；脏仓结转与
+    # HEAD 复用两条路径共用同一字段清单，防止漂移。
+    $detected = Get-CfgObjectProperty $scan "detected"
+    $copy = [ordered]@{}
+    foreach ($detectedField in @("languages", "package_managers", "frameworks", "build_commands", "test_commands", "capabilities", "artifact_capabilities", "requirement_signals", "agent_rule_files", "notable_files")) {
+        $detectedValue = Get-CfgObjectProperty $detected $detectedField
+        $copy[$detectedField] = if ($null -eq $detectedValue) { @() } else { @($detectedValue) }
+    }
+    return $copy
+}
+
+function Get-AuditReusablePriorScan($candidateScan, $currentGitInfo) {
+    # HEAD 未变复用门槛（2026-12-25 提速项）：上次画像必须是干净仓的真实扫描，
+    # 且 HEAD 与本次完全一致——clean + 同 HEAD ⇒ git 受跟踪与未跟踪文件集相
+    # 同、ignored 路径本就剪枝，内容证据与重扫等价。任何结构存疑（旧 schema、
+    # 字段缺失、上次扫描时已脏）一律 fail-open 到全量重扫，不猜。
+    if ($null -eq $candidateScan -or $null -eq $currentGitInfo) { return $null }
+    if ([int](Get-CfgObjectProperty $candidateScan "schema_version") -ne 1) { return $null }
+    $priorGit = Get-CfgObjectProperty $candidateScan "git"
+    $priorCoverage = Get-CfgObjectProperty $candidateScan "scan_coverage"
+    if ($null -eq $priorGit -or $null -eq $priorCoverage) { return $null }
+    if (-not [bool](Get-CfgObjectProperty $priorGit "is_repo")) { return $null }
+    if ([bool](Get-CfgObjectProperty $priorGit "dirty")) { return $null }
+    $priorCommit = [string](Get-CfgObjectProperty $priorGit "commit")
+    if ([string]::IsNullOrWhiteSpace($priorCommit)) { return $null }
+    if ($priorCommit -ne [string]$currentGitInfo.commit) { return $null }
+    if ([string](Get-CfgObjectProperty $priorCoverage "confidence_ceiling") -eq "skipped_dirty") { return $null }
+    return $candidateScan
+}
+
 function Invoke-AuditTargetsScan {
-    param([string]$Target, [string]$Query = "", [string]$OutDir, [switch]$Force, [switch]$SkipDirty)
+    param([string]$Target, [string]$Query = "", [string]$OutDir, [switch]$Force, [switch]$SkipDirty, [switch]$NoReuse)
     $cfg = Load-AuditTargetsEffectiveConfig
     $targets = @($cfg.targets)
     if (-not [string]::IsNullOrWhiteSpace($Target)) {
@@ -251,8 +293,9 @@ function Invoke-AuditTargetsScan {
         # （confidence_ceiling 保持 skipped_dirty，组合汇总不把它当新鲜扫描）。
         # dirty_skip 是人工声明的“whole repository deferred”范围；preflight 只忽略
         # 该仓的整个快照/工作树差异，仍要求 exists/is_repo 与当前目标匹配。
-        # 仅在显式 -SkipDirty 时预检，不给常规扫描增加重复 git 取证。
-        $gitInfo = if ($SkipDirty) { Get-AuditGitInfo $resolved -SkipDirtyFingerprint } else { $null }
+        # 仅在显式 -SkipDirty 时跳过脏仓的昂贵逐路径取证；干净仓的指纹是空集
+        # 哈希（无额外 git 子进程）。取证统一前置并传入实扫路径，避免二次取证。
+        $gitInfo = if ($SkipDirty) { Get-AuditGitInfo $resolved -SkipDirtyFingerprint } else { Get-AuditGitInfo $resolved }
         if ($SkipDirty -and $gitInfo.dirty) {
             if ($null -eq $carriedScans) {
                 $carriedScans = Get-AuditCarriedTargetScanMap $reportRoot $runId $targets
@@ -261,13 +304,7 @@ function Invoke-AuditTargetsScan {
             if ($null -ne $carried) {
                 Write-Host ("Skipped {0}: dirty worktree (在途修改，结转最近快照 {1})" -f $_.name, [string]$carried.run_id)
                 $carriedScan = $carried.scan
-                $carriedDetected = Get-CfgObjectProperty $carriedScan "detected"
-                $detectedCopy = [ordered]@{}
-                foreach ($detectedField in @("languages", "package_managers", "frameworks", "build_commands", "test_commands", "capabilities", "artifact_capabilities", "requirement_signals", "agent_rule_files", "notable_files")) {
-                    # 两跳取值：避免 @(<调用>) 把未枚举数组属性包成嵌套数组。
-                    $detectedValue = Get-CfgObjectProperty $carriedDetected $detectedField
-                    $detectedCopy[$detectedField] = if ($null -eq $detectedValue) { @() } else { @($detectedValue) }
-                }
+                $detectedCopy = Copy-AuditCarriedDetectedFields $carriedScan
                 $carriedCoverage = Get-CfgObjectProperty $carriedScan "scan_coverage"
                 $carriedScannedAt = Get-CfgObjectProperty $carriedScan "scanned_at"
                 $coverageCopy = [ordered]@{
@@ -356,6 +393,59 @@ function Invoke-AuditTargetsScan {
             })
             Write-Host ("Skipped {0}: {1:N2}s" -f $_.name, $timer.Elapsed.TotalSeconds)
             return
+        }
+        # HEAD 未变复用（默认启用，-NoReuse/-Force 关闭）：干净仓且 HEAD 与最近
+        # 真实扫描一致时不再重采证据，复用该画像。复用件保留原 confidence_ceiling
+        # （它是同内容的真实扫描，只是免了重复采集），组合汇总按新鲜扫描计入；
+        # 来源经 head_reuse.carried_from_* 可追溯，不加风险标记。
+        if (-not $NoReuse -and -not $Force -and $gitInfo.is_repo -and -not $gitInfo.dirty) {
+            if ($null -eq $carriedScans) {
+                $carriedScans = Get-AuditCarriedTargetScanMap $reportRoot $runId $targets
+            }
+            $prior = if ($carriedScans.ContainsKey([string]$_.name)) { $carriedScans[[string]$_.name] } else { $null }
+            $priorScan = if ($null -ne $prior) { Get-AuditReusablePriorScan $prior.scan $gitInfo } else { $null }
+            if ($null -ne $priorScan) {
+                Write-Host ("Reused {0}: HEAD 未变，复用最近快照 {1}" -f $_.name, [string]$prior.run_id)
+                $priorCoverage = Get-CfgObjectProperty $priorScan "scan_coverage"
+                $priorScannedAt = Get-CfgObjectProperty $priorScan "scanned_at"
+                $coverageCopy = [ordered]@{
+                    population_count = [int](Get-CfgObjectProperty $priorCoverage "population_count")
+                    sampled_count = [int](Get-CfgObjectProperty $priorCoverage "sampled_count")
+                    sample_limit = [int](Get-CfgObjectProperty $priorCoverage "sample_limit")
+                    truncated = [bool](Get-CfgObjectProperty $priorCoverage "truncated")
+                    large_file_count = [int](Get-CfgObjectProperty $priorCoverage "large_file_count")
+                    text_truncated_count = [int](Get-CfgObjectProperty $priorCoverage "text_truncated_count")
+                    self_referential_count = [int](Get-CfgObjectProperty $priorCoverage "self_referential_count")
+                    read_failure_count = [int](Get-CfgObjectProperty $priorCoverage "read_failure_count")
+                    sampled_by_kind = Get-CfgObjectProperty $priorCoverage "sampled_by_kind"
+                    confidence_ceiling = [string](Get-CfgObjectProperty $priorCoverage "confidence_ceiling")
+                }
+                [pscustomobject]([ordered]@{
+                    schema_version = 1
+                    scanned_at = (Get-Date).ToString("o")
+                    target = [ordered]@{
+                        name = [string]$_.name
+                        path = [string]$_.path
+                        resolved_path = $resolved
+                        exists = $true
+                    }
+                    git = $gitInfo
+                    # ConvertFrom-Json 会把 ISO 日期串自动解析为 DateTime；回写必须
+                    # ToString('o') 保住可比较的 ISO 形态（与 dirty 结转同口径）。
+                    head_reuse = [pscustomobject]([ordered]@{
+                        declared_at = (Get-Date).ToString("o")
+                        scope = "whole_repository"
+                        reason = "unchanged_head"
+                        carried_from_run_id = [string]$prior.run_id
+                        carried_from_scanned_at = $(if ($priorScannedAt -is [datetime]) { $priorScannedAt.ToString('o') } else { [string]$priorScannedAt })
+                    })
+                    detected = Copy-AuditCarriedDetectedFields $priorScan
+                    scan_coverage = [pscustomobject]$coverageCopy
+                    risks = @()
+                })
+                Write-Host ("Reused {0}: {1:N2}s" -f $_.name, $timer.Elapsed.TotalSeconds)
+                return
+            }
         }
         New-AuditRepoScan ([string]$_.name) $resolved ([string]$_.path) $gitInfo
         Write-Host ("Scanned {0}: {1:N2}s" -f $_.name, $timer.Elapsed.TotalSeconds)

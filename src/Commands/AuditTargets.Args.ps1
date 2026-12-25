@@ -11,6 +11,7 @@ function Parse-AuditTargetsArgs([string[]]$tokens) {
         dry_run_ack = $null
         force = $false
         skip_dirty = $false
+        no_reuse = $false
         add_selection = $null
         remove_selection = $null
         mcp_add_selection = $null
@@ -108,6 +109,10 @@ function Parse-AuditTargetsArgs([string[]]$tokens) {
                 $result.skip_dirty = $true
                 continue
             }
+            "--no-reuse" {
+                $result.no_reuse = $true
+                continue
+            }
             "--add-indexes" {
                 Need ($i + 1 -lt $items.Count) "--add-indexes 缺少值"
                 $result.add_selection = [string]$items[++$i]
@@ -178,7 +183,8 @@ function Show-AuditTargetsCommandHelp {
     Write-Host "  .\skills.ps1 审查目标 删除 <name>"
     Write-Host "  .\skills.ps1 审查目标 列表"
     Write-Host "  .\skills.ps1 审查目标 目标列表"
-    Write-Host "  .\skills.ps1 审查目标 扫描 [--query <user-goal>] [--out <dir>] [--force] [--skip-dirty]"
+    Write-Host "  .\skills.ps1 审查目标 扫描 [--query <user-goal>] [--out <dir>] [--force] [--skip-dirty] [--no-reuse]"
+    Write-Host "    （--skip-dirty：在途修改仓跳过扫描并结转最近快照；--no-reuse/--force：HEAD 未变也不复用快照，全量重采）"
     Write-Host "  .\skills.ps1 审查目标 预检 --run-id <run-id>"
     Write-Host "  .\skills.ps1 审查目标 预检 --recommendations <file>"
     Write-Host "  .\skills.ps1 审查目标 校验预演 --recommendations <file> --dry-run-ack ""我知道未落盘"""
@@ -215,7 +221,7 @@ function Invoke-AuditTargetsCommand([string[]]$tokens = @()) {
         "status" { Show-AuditLatestStatus }
         "preflight" { Invoke-AuditRecommendationsPreflight -RecommendationsPath $opts.recommendations -RunId $opts.run_id | Out-Null }
         "validate_dry_run" { Invoke-AuditRecommendationsValidateDryRun -RecommendationsPath $opts.recommendations -RunId $opts.run_id -DryRunAck $opts.dry_run_ack | Out-Null }
-        "scan" { Invoke-AuditTargetsScan -Target $opts.target -Query $opts.query -OutDir $opts.out -Force:$opts.force -SkipDirty:$opts.skip_dirty | Out-Null }
+        "scan" { Invoke-AuditTargetsScan -Target $opts.target -Query $opts.query -OutDir $opts.out -Force:$opts.force -SkipDirty:$opts.skip_dirty -NoReuse:$opts.no_reuse | Out-Null }
         "apply_flow" { Invoke-AuditRecommendationsTwoStageApply -RecommendationsPath $opts.recommendations -AddSelection $opts.add_selection -RemoveSelection $opts.remove_selection -McpAddSelection $opts.mcp_add_selection -McpRemoveSelection $opts.mcp_remove_selection -DryRunAck $opts.dry_run_ack | Out-Null }
         "apply" {
             if (-not $opts.apply) {

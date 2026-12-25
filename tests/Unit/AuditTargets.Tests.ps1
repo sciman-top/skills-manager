@@ -465,6 +465,9 @@ $scan.detected.artifact_capabilities | Out-Null
             (Parse-AuditTargetsArgs @("scan", "--target", "demo")).target | Should -Be "demo"
             $skipDirty = Parse-AuditTargetsArgs @("scan", "--skip-dirty")
             $skipDirty.skip_dirty | Should -Be $true
+            $noReuse = Parse-AuditTargetsArgs @("scan", "--no-reuse")
+            $noReuse.no_reuse | Should -Be $true
+            $noReuse.skip_dirty | Should -Be $false
             $scanWithQuery = Parse-AuditTargetsArgs @("scan", "--target", "demo", "--query", "import scanned exams")
             $scanWithQuery.query | Should -Be "import scanned exams"
 
@@ -996,6 +999,290 @@ $scan.detected.artifact_capabilities | Out-Null
                 $profile.scanned_target_count | Should -Be 0
                 $profile.skipped_target_count | Should -Be 1
                 @($profile.target_names) | Should -Contain "dirty"
+            }
+            finally {
+                $script:Root = $oldRoot
+            }
+        }
+
+        It "Reuses the prior clean snapshot when HEAD is unchanged and counts it as fresh evidence" {
+            $oldRoot = $script:Root
+            try {
+                $fixtureId = [Guid]::NewGuid().ToString("N")
+                $script:Root = Join-Path $TestDrive ("reuse-scan-root-{0}" -f $fixtureId)
+                New-Item -ItemType Directory -Path $script:Root -Force | Out-Null
+                $repo = Join-Path $TestDrive ("reuse-target-{0}" -f $fixtureId)
+                New-Item -ItemType Directory -Path $repo -Force | Out-Null
+                Push-Location $repo
+                try {
+                    git init | Out-Null
+                    Set-ContentUtf8 (Join-Path $repo "package.json") '{"name":"audit-reuse-fixture","scripts":{"test":"vitest"}}'
+                    git add . | Out-Null
+                    git commit -m init | Out-Null
+                }
+                finally {
+                    Pop-Location
+                }
+                $resolvedRepo = [IO.Path]::GetFullPath((Resolve-AuditTargetPath $repo))
+                $headCommit = ([string](@(git -C $repo rev-parse HEAD))[0]).Trim()
+                $priorRunId = "20261224-000000-000"
+                $outDir = Get-AuditReportRoot $priorRunId
+                New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+                $priorSnapshot = [ordered]@{
+                    schema_version = 2
+                    snapshot_kind = "audit_input"
+                    run_id = $priorRunId
+                    target_scans = @(
+                        [pscustomobject]@{
+                            schema_version = 1
+                            scanned_at = "2026-12-24T00:00:00.0000000+08:00"
+                            target = [pscustomobject]@{ name = "reuse"; path = $repo; resolved_path = $resolvedRepo; exists = $true }
+                            git = [pscustomobject]@{ is_repo = $true; branch = "main"; commit = $headCommit; dirty = $false; status_count = 0; status_fingerprint = "" }
+                            detected = [ordered]@{
+                                languages = @("javascript")
+                                package_managers = @("npm")
+                                frameworks = @("vite")
+                                build_commands = @()
+                                test_commands = @("npm test")
+                                capabilities = @()
+                                artifact_capabilities = @()
+                                requirement_signals = @()
+                                agent_rule_files = @()
+                                notable_files = @("package.json")
+                            }
+                            scan_coverage = [pscustomobject]@{
+                                population_count = 10
+                                sampled_count = 10
+                                sample_limit = 600
+                                truncated = $false
+                                large_file_count = 0
+                                text_truncated_count = 0
+                                self_referential_count = 0
+                                read_failure_count = 0
+                                sampled_by_kind = [pscustomobject]@{ source_code = 8; supporting_code = 0; test = 2; non_product_code = 0 }
+                                confidence_ceiling = "complete_source_population"
+                            }
+                            risks = @()
+                        }
+                    )
+                }
+                Set-ContentUtf8 (Join-Path $outDir "snapshot.json") ($priorSnapshot | ConvertTo-Json -Depth 12)
+                $scanConfig = [pscustomobject]@{
+                    version = 3
+                    path_base = "skills_manager_root"
+                    targets = @(
+                        [pscustomobject]@{ name = "reuse"; path = $repo; enabled = $true; tags = @(); notes = "" }
+                    )
+                }
+                Mock Load-AuditTargetsEffectiveConfig { $scanConfig }
+                Mock Write-AuditThreeFileBundle {
+                    param($ReportRoot, $RunId, $Mode, $Query, $Config, [object[]]$Scans)
+                    [pscustomobject]@{ scans = @($Scans) }
+                }
+
+                $outBase = Join-Path $TestDrive ("reuse-bundle-base-{0}" -f $fixtureId)
+                $result = Invoke-AuditTargetsScan -OutDir (Join-Path $outBase "20261225-120000-000")
+                $scan = @($result.scans)[0]
+
+                $scan.git.dirty | Should -Be $false
+                $scan.head_reuse.reason | Should -Be "unchanged_head"
+                $scan.head_reuse.carried_from_run_id | Should -Be $priorRunId
+                [datetimeoffset]::Parse([string]$scan.head_reuse.carried_from_scanned_at).UtcDateTime |
+                    Should -Be ([datetimeoffset]::Parse('2026-12-24T00:00:00.0000000+08:00').UtcDateTime)
+                # 复用件保留真实 ceiling：组合汇总按新鲜扫描计入（与 skipped_dirty 相反）。
+                $scan.scan_coverage.confidence_ceiling | Should -Be "complete_source_population"
+                @($scan.detected.package_managers) | Should -Contain "npm"
+                @($scan.detected.frameworks) | Should -Contain "vite"
+                @($scan.risks) | Should -Not -Contain "scan_skipped_dirty"
+                $profile = New-AuditTargetProfile @($scan)
+                $profile.scanned_target_count | Should -Be 1
+                $profile.skipped_target_count | Should -Be 0
+                @($profile.target_names) | Should -Contain "reuse"
+            }
+            finally {
+                $script:Root = $oldRoot
+            }
+        }
+
+        It "Rescans instead of reusing when the target HEAD moved or --no-reuse is set" {
+            $oldRoot = $script:Root
+            try {
+                $fixtureId = [Guid]::NewGuid().ToString("N")
+                $script:Root = Join-Path $TestDrive ("rescan-scan-root-{0}" -f $fixtureId)
+                New-Item -ItemType Directory -Path $script:Root -Force | Out-Null
+                $repo = Join-Path $TestDrive ("rescan-target-{0}" -f $fixtureId)
+                New-Item -ItemType Directory -Path $repo -Force | Out-Null
+                Push-Location $repo
+                try {
+                    git init | Out-Null
+                    Set-ContentUtf8 (Join-Path $repo "package.json") '{"name":"audit-rescan-fixture","scripts":{"test":"vitest"}}'
+                    git add . | Out-Null
+                    git commit -m init | Out-Null
+                }
+                finally {
+                    Pop-Location
+                }
+                $resolvedRepo = [IO.Path]::GetFullPath((Resolve-AuditTargetPath $repo))
+                $oldCommit = ([string](@(git -C $repo rev-parse HEAD))[0]).Trim()
+                $priorRunId = "20261224-000000-001"
+                $outDir = Get-AuditReportRoot $priorRunId
+                New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+                $priorSnapshot = [ordered]@{
+                    schema_version = 2
+                    snapshot_kind = "audit_input"
+                    run_id = $priorRunId
+                    target_scans = @(
+                        [pscustomobject]@{
+                            schema_version = 1
+                            scanned_at = "2026-12-24T00:00:00.0000000+08:00"
+                            target = [pscustomobject]@{ name = "rescan"; path = $repo; resolved_path = $resolvedRepo; exists = $true }
+                            git = [pscustomobject]@{ is_repo = $true; branch = "main"; commit = $oldCommit; dirty = $false; status_count = 0; status_fingerprint = "" }
+                            detected = [ordered]@{
+                                languages = @("javascript")
+                                package_managers = @("npm")
+                                frameworks = @()
+                                build_commands = @()
+                                test_commands = @("npm test")
+                                capabilities = @()
+                                artifact_capabilities = @()
+                                requirement_signals = @()
+                                agent_rule_files = @()
+                                notable_files = @("package.json")
+                            }
+                            scan_coverage = [pscustomobject]@{
+                                population_count = 10
+                                sampled_count = 10
+                                sample_limit = 600
+                                truncated = $false
+                                large_file_count = 0
+                                text_truncated_count = 0
+                                self_referential_count = 0
+                                read_failure_count = 0
+                                sampled_by_kind = [pscustomobject]@{ source_code = 8; supporting_code = 0; test = 2; non_product_code = 0 }
+                                confidence_ceiling = "complete_source_population"
+                            }
+                            risks = @()
+                        }
+                    )
+                }
+                Set-ContentUtf8 (Join-Path $outDir "snapshot.json") ($priorSnapshot | ConvertTo-Json -Depth 12)
+                $scanConfig = [pscustomobject]@{
+                    version = 3
+                    path_base = "skills_manager_root"
+                    targets = @(
+                        [pscustomobject]@{ name = "rescan"; path = $repo; enabled = $true; tags = @(); notes = "" }
+                    )
+                }
+                Mock Load-AuditTargetsEffectiveConfig { $scanConfig }
+                Mock Write-AuditThreeFileBundle {
+                    param($ReportRoot, $RunId, $Mode, $Query, $Config, [object[]]$Scans)
+                    [pscustomobject]@{ scans = @($Scans) }
+                }
+
+                $outBase = Join-Path $TestDrive ("rescan-bundle-base-{0}" -f $fixtureId)
+                # HEAD 前移后必须实扫，不得复用旧 HEAD 画像。
+                Set-ContentUtf8 (Join-Path $repo "vite.config.js") "export default {}"
+                git -C $repo add . | Out-Null
+                git -C $repo commit -m second | Out-Null
+                $result = Invoke-AuditTargetsScan -OutDir (Join-Path $outBase "20261225-120001-000")
+                $scan = @($result.scans)[0]
+                $scan.PSObject.Properties.Match("head_reuse").Count | Should -Be 0
+                @($scan.detected.frameworks) | Should -Contain "vite"
+
+                # HEAD 未变但显式 --no-reuse 时同样全量重采。
+                $resultNoReuse = Invoke-AuditTargetsScan -OutDir (Join-Path $outBase "20261225-120002-000") -NoReuse
+                $scanNoReuse = @($resultNoReuse.scans)[0]
+                $scanNoReuse.PSObject.Properties.Match("head_reuse").Count | Should -Be 0
+            }
+            finally {
+                $script:Root = $oldRoot
+            }
+        }
+
+        It "Does not reuse snapshots outside the 90-day carry window" {
+            $oldRoot = $script:Root
+            try {
+                $fixtureId = [Guid]::NewGuid().ToString("N")
+                $script:Root = Join-Path $TestDrive ("stale-reuse-scan-root-{0}" -f $fixtureId)
+                New-Item -ItemType Directory -Path $script:Root -Force | Out-Null
+                $repo = Join-Path $TestDrive ("stale-reuse-target-{0}" -f $fixtureId)
+                New-Item -ItemType Directory -Path $repo -Force | Out-Null
+                Push-Location $repo
+                try {
+                    git init | Out-Null
+                    Set-ContentUtf8 (Join-Path $repo "package.json") '{"name":"audit-stale-reuse-fixture","scripts":{"test":"vitest"}}'
+                    git add . | Out-Null
+                    git commit -m init | Out-Null
+                }
+                finally {
+                    Pop-Location
+                }
+                $resolvedRepo = [IO.Path]::GetFullPath((Resolve-AuditTargetPath $repo))
+                $headCommit = ([string](@(git -C $repo rev-parse HEAD))[0]).Trim()
+                $priorRunId = "20260901-000000-000"
+                $outDir = Get-AuditReportRoot $priorRunId
+                New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+                $priorSnapshot = [ordered]@{
+                    schema_version = 2
+                    snapshot_kind = "audit_input"
+                    run_id = $priorRunId
+                    target_scans = @(
+                        [pscustomobject]@{
+                            schema_version = 1
+                            scanned_at = "2026-09-01T00:00:00.0000000+08:00"
+                            target = [pscustomobject]@{ name = "stale-reuse"; path = $repo; resolved_path = $resolvedRepo; exists = $true }
+                            git = [pscustomobject]@{ is_repo = $true; branch = "main"; commit = $headCommit; dirty = $false; status_count = 0; status_fingerprint = "" }
+                            detected = [ordered]@{
+                                languages = @("javascript")
+                                package_managers = @("npm")
+                                frameworks = @("vite")
+                                build_commands = @()
+                                test_commands = @("npm test")
+                                capabilities = @()
+                                artifact_capabilities = @()
+                                requirement_signals = @()
+                                agent_rule_files = @()
+                                notable_files = @("package.json")
+                            }
+                            scan_coverage = [pscustomobject]@{
+                                population_count = 10
+                                sampled_count = 10
+                                sample_limit = 600
+                                truncated = $false
+                                large_file_count = 0
+                                text_truncated_count = 0
+                                self_referential_count = 0
+                                read_failure_count = 0
+                                sampled_by_kind = [pscustomobject]@{ source_code = 8; supporting_code = 0; test = 2; non_product_code = 0 }
+                                confidence_ceiling = "complete_source_population"
+                            }
+                            risks = @()
+                        }
+                    )
+                }
+                $snapshotPath = Join-Path $outDir "snapshot.json"
+                Set-ContentUtf8 $snapshotPath ($priorSnapshot | ConvertTo-Json -Depth 12)
+                # 把快照 mtime 回拨到 90 天窗外：结转/复用地图按 mtime 限界。
+                (Get-Item $snapshotPath).LastWriteTimeUtc = [DateTime]::UtcNow.AddDays(-100)
+                $scanConfig = [pscustomobject]@{
+                    version = 3
+                    path_base = "skills_manager_root"
+                    targets = @(
+                        [pscustomobject]@{ name = "stale-reuse"; path = $repo; enabled = $true; tags = @(); notes = "" }
+                    )
+                }
+                Mock Load-AuditTargetsEffectiveConfig { $scanConfig }
+                Mock Write-AuditThreeFileBundle {
+                    param($ReportRoot, $RunId, $Mode, $Query, $Config, [object[]]$Scans)
+                    [pscustomobject]@{ scans = @($Scans) }
+                }
+
+                $outBase = Join-Path $TestDrive ("stale-reuse-bundle-base-{0}" -f $fixtureId)
+                $result = Invoke-AuditTargetsScan -OutDir (Join-Path $outBase "20261225-120003-000")
+                $scan = @($result.scans)[0]
+
+                $scan.PSObject.Properties.Match("head_reuse").Count | Should -Be 0
+                @($scan.detected.package_managers) | Should -Contain "npm"
             }
             finally {
                 $script:Root = $oldRoot
@@ -2181,7 +2468,7 @@ $scan.detected.artifact_capabilities | Out-Null
             $menuBody = Get-FunctionBody $raw "菜单"
             $menuBody | Should -Match "7\) 目标仓审查"
             $helpBody = Get-FunctionBody $raw "帮助"
-            $helpBody | Should -Match '审查目标 扫描 \[--query <user-goal>\].*\[--skip-dirty\]'
+            $helpBody | Should -Match '审查目标 扫描 \[--query <user-goal>\].*\[--skip-dirty\].*\[--no-reuse\]'
         }
 
         It "Returns a built-in prompt with the guarded recommendation workflow" {
