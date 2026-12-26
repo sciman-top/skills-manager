@@ -1,6 +1,6 @@
 ---
 name: code-review-and-quality
-description: Review code, diffs, or pull requests for correctness, regressions, security, maintainability, performance, and missing tests — even when a diff is pasted inline or looks quick to eyeball. Report severity-labeled findings and a clear verdict; do not modify code unless the user also asks for fixes.
+description: Review code, diffs, or pull requests (correctness, regressions, security, maintainability, performance, missing tests), even inline diffs, without modifying code unless the user asks for fixes; reports severity-labeled findings and a clear verdict.
 ---
 
 # Code review and quality

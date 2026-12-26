@@ -1,6 +1,6 @@
 ---
 name: custom-powershell-windows-automation
-description: Use when writing or repairing PowerShell 7 automation on Windows for local agent tooling, scheduled tasks, startup wrappers, file sync, MCP config, git helpers, or safe system maintenance. Treat Windows PowerShell 5.1 as an explicit external legacy constraint, never an implicit default.
+description: Use when writing or repairing PowerShell 7 automation on Windows (agent tooling, scheduled tasks, startup wrappers, file sync, MCP config, git helpers, system maintenance). Windows PowerShell 5.1 is an explicit legacy constraint, never the default.
 ---
 
 # PowerShell 7 Windows Automation
