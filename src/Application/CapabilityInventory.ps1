@@ -1,4 +1,4 @@
-# 向上遍历定位仓库根（skills.json），兼容仓库根 / skills.lib/ / src/ 三种加载深度
+﻿# 向上遍历定位仓库根（skills.json），兼容仓库根 / skills.lib/ / src/ 三种加载深度
 $capabilityInventoryRepoRoot = $PSScriptRoot
 while (-not (Test-Path -LiteralPath (Join-Path $capabilityInventoryRepoRoot 'skills.json') -PathType Leaf) -and $capabilityInventoryRepoRoot -ne [IO.Path]::GetPathRoot($capabilityInventoryRepoRoot)) { $capabilityInventoryRepoRoot = Split-Path -Parent $capabilityInventoryRepoRoot }
 if ($null -eq (Get-Command Get-CodexPluginSkillInventory -ErrorAction SilentlyContinue)) { . (Join-Path $capabilityInventoryRepoRoot 'src\Infrastructure\CodexCli.ps1') }
@@ -116,7 +116,7 @@ function Get-CapabilityColdMembershipFindings {
                 severity = 'info'
                 surface = 'host_skill_roots'
                 path = [IO.Path]::GetFullPath($source)
-                message = ('Cold discovery can resolve {0} from the canonical package; the router reads that package, while the routine host profile intentionally does not expose it.' -f $name)
+                message = ('Skill {0} remains available in the canonical managed package, while the routine host profile intentionally does not expose it.' -f $name)
             }) | Out-Null
     }
     return @($findings.ToArray())

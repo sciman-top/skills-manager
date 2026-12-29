@@ -67,7 +67,7 @@
 - `FR-SKL-001`：`skills.json` 是 source、mapping、target、MCP 与 projection 的唯一配置真源。
 - `FR-SKL-002`：来源路径、输出路径和名称冲突必须 fail closed；生成物不得手改。
 - `FR-SKL-003`：update/lock/build 能检测 dirty source、revision drift、duplicate output 和 dependency gap；构建前对上游物化的映射源内容做供给 tripwire 扫描（高精度载荷模式表），命中即 fail-closed 不构建不投影，`-AllowFlaggedContent` 为显式裁决逃生口（unverified override 语义）。
-- `FR-SKL-004`：本地 override 只进入 `overrides/{custom,patches,resources}`，patch 记录 provenance。
+- `FR-SKL-004`：本地 override 只进入 `overrides/{custom,patches}`，patch 记录 provenance。
 - `FR-SKL-005`：卸载只撤配置与受管输出，不删除未授权源码或宿主-owned assets。
 - `FR-SKL-006`：`check-updates --json` 只读报告 current/target/changed/source；仓库可提供可重复调用且 fail-closed 的 skills-only maintenance runner，但计划任务的创建、更新、删除、运行账户、触发频率与宿主验收由 host/operator 持有；runner 不同步 MCP；锁定提交不直接推 main，自动推 `weekly-lock/*` 分支并开 PR 供人工审阅合并（PR 失败不致命）。调度注册是交互式 operator 的显式动作；调度 runner 仅检查/更新 skills-manager 自身，绝不修改宿主 MCP 配置。
 - `FR-SKL-007`（当前实现）：`skills.json` schema v3 顶层为 allowlist，仅允许 `schema_version`、`sync_mode`、`update_force`、`skill_projection`、`vendors`、`mappings`、`imports`、`targets`、`mcp_servers`、`mcp_profiles`、`mcp_targets`；v3 下未知顶层字段 fail closed。v2 保持只读迁移兼容并仅输出 observation；v2 到 v3 的迁移已按一次性、可回滚与迁移/回滚/兼容三件套验证完成。后续 schema 变更须保留只读兼容窗口与可回滚迁移合同（observe→enforce 两步落地）。
@@ -98,11 +98,11 @@
 - `FR-PRJ-001`：canonical inventory 对 source、enabled、dependency 和 placement 做确定性归一化。
 - `FR-PRJ-002`：native projection 按 `skill_projection.projection_profiles` 解析宿主有效集合；`managed_link_includes` 仅为无 profiles 的历史配置回退。以完整 package hash 绑定 plan/apply，并仅按当前 managed root 或上一份受验证 receipt 清理历史受管 link，保持 managed/external ownership 分离。
 - `FR-PRJ-003`：本仓不得复制宿主 metadata budget/description compaction；投影保留全部 eligible entry，并报告真实 conflict。
-- `FR-PRJ-004`：普通语义选择归宿主；router 只接受 `DomainHint` 和宿主选择，禁止 lexical ranking、profile switch 与 host mutation。
-- `FR-PRJ-005`：inventory/corpus 只能证明候选与 policy contract，不证明宿主真实 invocation。
+- `FR-PRJ-004`：技能语义选择与发现归宿主原生管理；本仓不再维护独立冷路由适配器（`capability-router` 已于 2026-12-30 退役）。
+- `FR-PRJ-005`：inventory 只反映配置与受管文件状态，不证明宿主真实 invocation。
 - `FR-PRJ-006`：只读 inventory 使用公开 plugin CLI JSON 识别 plugin/system/standalone 同名能力，优先建议 native plugin source；finding 仅报告，不安装、卸载、启用 plugin 或读写 cache。
-- `FR-PRJ-007`：本仓不得写入 Codex `~/.codex/agents` 或 Claude `~/.claude/agents`，也不得配置模型、effort、子代理选择、provider、auth 或权限。冷发现只提供候选和精确闭包校验；执行由当前宿主或父任务按用户现有授权完成。
-- `FR-PRJ-008`：cold routing 的 `candidate_load_validated` 只证明 catalog 与文件闭包；不得外推宿主的 child、模型、effort 或自然流量验收。任何宿主执行都沿用其原生 agent 默认值并在需要时另行记录 `host_specific_live_accepted`。
+- `FR-PRJ-007`：本仓不得写入 Codex `~/.codex/agents` 或 Claude `~/.claude/agents`，也不得配置模型、effort、子代理选择、provider、auth 或权限。
+- `FR-PRJ-008`：宿主执行沿用各宿主原生默认配置，文件投影与 `host_loaded` / `live_accepted` 分别验收。
 
 ### 5.6 外置参考仓
 

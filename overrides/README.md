@@ -6,10 +6,10 @@
 
 | Source path | Use | Typical contents |
 |---|---|---|
-| `custom/<leaf>/` | Content authored and owned by this repository | Custom skills, capability routers, and local operational skills |
+| `custom/<leaf>/` | Content authored and owned by this repository | Custom skills and local operational skills |
 | `patches/<leaf>/` | A locally maintained replacement or correction for upstream content | Same-name upstream replacements and compatibility patches (currently empty; former patches promoted to `custom/`) |
 
-Every non-empty leaf is projected to `agent/<leaf>` regardless of category. Leaf names must therefore be unique across `custom/`, `patches/`, `resources/`, and the legacy flat layout. Discovery fails closed when two inputs claim the same output name.
+Every non-empty leaf is projected to `agent/<leaf>` regardless of category. Leaf names must therefore be unique across `custom/`, `patches/`, and the legacy flat layout. Discovery fails closed when two inputs claim the same output name.
 
 The generator backs up removed classified inputs under `.bak/<category>/`. Do not add `.bak/` content to normal discovery.
 
@@ -38,5 +38,4 @@ Non-empty flat directories such as `overrides/<leaf>/` remain readable during th
 
 - Validate every changed `SKILL.md` with the repository's skill-creator-compatible validation and keep `agents/openai.yaml` aligned when present.
 - Record every `patches/<leaf>` source, fixed revisions, license, and local delta in `patches/provenance.json`.
-- Keep a named repository consumer for every `resources/<leaf>` bridge; a resource bridge without a consumer is a deletion candidate.
 - Run `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify-skill-integrity.ps1` for the projected estate.

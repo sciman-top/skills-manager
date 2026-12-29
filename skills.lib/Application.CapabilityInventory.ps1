@@ -116,7 +116,7 @@ function Get-CapabilityColdMembershipFindings {
                 severity = 'info'
                 surface = 'host_skill_roots'
                 path = [IO.Path]::GetFullPath($source)
-                message = ('Cold discovery can resolve {0} from the canonical package; the router reads that package, while the routine host profile intentionally does not expose it.' -f $name)
+                message = ('Skill {0} remains available in the canonical managed package, while the routine host profile intentionally does not expose it.' -f $name)
             }) | Out-Null
     }
     return @($findings.ToArray())
