@@ -24,13 +24,18 @@ Trigger when encountering cross-repo Windows/PowerShell/Python/CLI pitfalls, cro
 
 ## 2. Ingest (Semi-Auto Distillation on Closeout)
 
-Run only when the user asks to record an experience or confirms a closeout distillation proposal. Never silently auto-write on every turn.
+Run only when the user asks to record an experience (e.g. "沉淀wiki") or confirms a closeout distillation proposal. Never silently auto-write on every turn.
 
-1. **Quick L4 capture (optional)**: If there is no time to compile during a task, drop a raw note into `raw/` via `pwsh -NoProfile -File <wiki-root>\scripts\capture-raw.ps1 -Title "<title>" -Source "<repo>" -Note "<summary>"` (excluded from `INDEX.md` and `qmd` search).
-2. **Filter**: Only distill verified, cross-repo reusable findings (root cause, verified fix, applicability boundary) or durable ADRs. Exclude one-off debug logs, repo-only code details, and any secrets/tokens/credentials.
-3. **Compile, do not append**: Check `INDEX.md` and merge into an existing topic page whenever possible, replacing or removing superseded conclusions rather than creating dated log files.
-4. **Frontmatter & single-source index**: Keep `id`, `title`, `summary`, `status` (`active|deprecated|archived`), `updated_at`, `scope`, and `sources` (plus optional `applies_to` / `supersedes`) valid; run `pwsh -NoProfile -File <wiki-root>\scripts\build-index.ps1` to regenerate `INDEX.md`.
-5. **Verify & isolate**: Run `pwsh -NoProfile -File <wiki-root>\scripts\lint-wiki.ps1` (must exit `0`). Show a concise diff and commit only inside the `personal-wiki` repository—never mix wiki edits into a business repo commit.
+1. **Triage first (route by asset type before writing)**: Classify candidate learnings into their true home and present a concise routing list—write **only** L3 items into `personal-wiki`:
+   - Cross-repo pitfall, troubleshooting fix, toolchain boundary, or durable ADR -> **write to `personal-wiki`** (`topics/` or `decisions/`).
+   - Cross-repo recurring multi-step workflow or specialist capability -> **route to `skills-manager`** (create/update a Skill, not wiki).
+   - Non-negotiable guardrail (format, generated-file lock, secret, regression bug) -> **route to repo Hook / Linter / regression test** (not wiki).
+   - Repo-local commands, structure, or single-repo conventions -> **route to that repo's `AGENTS.md`** (not wiki).
+2. **Quick L4 capture (optional)**: If there is no time to compile during a task, drop a raw note into `raw/` via `pwsh -NoProfile -File <wiki-root>\scripts\capture-raw.ps1 -Title "<title>" -Source "<repo>" -Note "<summary>"` (excluded from `INDEX.md` and `qmd` search).
+3. **Filter**: Only distill verified, cross-repo reusable findings (root cause, verified fix, applicability boundary) or durable ADRs. Exclude one-off debug logs, repo-only code details, and any secrets/tokens/credentials.
+4. **Compile, do not append**: Check `INDEX.md` and merge into an existing topic page whenever possible, replacing or removing superseded conclusions rather than creating dated log files.
+5. **Frontmatter & single-source index**: Keep `id`, `title`, `summary`, `status` (`active|deprecated|archived`), `updated_at`, `scope`, and `sources` (plus optional `applies_to` / `supersedes`) valid; run `pwsh -NoProfile -File <wiki-root>\scripts\build-index.ps1` to regenerate `INDEX.md`.
+6. **Verify & isolate**: Run `pwsh -NoProfile -File <wiki-root>\scripts\lint-wiki.ps1` (must exit `0`). Show a concise diff and commit only inside the `personal-wiki` repository—never mix wiki edits into a business repo commit.
 
 ## 3. Lint & Promotion
 
