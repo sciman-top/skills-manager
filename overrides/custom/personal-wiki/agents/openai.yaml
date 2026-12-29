@@ -1,0 +1,6 @@
+interface:
+  display_name: "Personal Wiki"
+  short_description: "Query, distill, and lint cross-repo experience in D:\\CODE\\personal-wiki"
+  default_prompt: "Use $personal-wiki to query D:\\CODE\\personal-wiki for reusable cross-repo experience or distill verified closeout findings into the wiki."
+policy:
+  allow_implicit_invocation: true
