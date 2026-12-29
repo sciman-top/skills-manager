@@ -1,7 +1,7 @@
 # AGENTS.md - skills-manager
 **项目契约**: 2.0
 **全局规则复核**: 9.95
-**最后更新**: 2026-11-28
+**最后更新**: 2026-12-30
 
 ## 1. 产品边界与入口
 - source of truth：`skills.json` 是 vendor、import、mapping、target、MCP 与 skill projection 的运行真源；`rules/global/common.md` 与 `rules/global/platforms/*.md` 是全局规则真源。

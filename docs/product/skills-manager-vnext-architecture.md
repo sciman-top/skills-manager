@@ -4,7 +4,7 @@
 
 架构只服务五条真实主链：技能配置与构建、MCP、目标仓审查、规则治理、原生技能投影。每条主链拥有一个清晰 interface；跨主链只共享配置、文件/Git 原语和 receipt，不建立中央 orchestrator。
 
-日常编码的默认路径是用户目标、宿主读取现场、最小实现、最低充分验证和交付，由一个适合当前任务的主执行者负责。技能投影、MCP、目标仓审查、规则治理与冷路由仅在当前任务需要时调用，不成为每次编码的前置流程。
+日常编码的默认路径是用户目标、宿主读取现场、最小实现、最低充分验证和交付，由一个适合当前任务的主执行者负责。技能投影、MCP、目标仓审查与规则治理仅在当前任务需要时调用，不成为每次编码的前置流程。
 
 宿主负责判断用户是否要求访谈、审查或实施；不通过关键词 hook 强制选择工作流。确定性检查只处理已经明确的参数、路径、所有权或执行合同，不能把关键词命中当作用户授权或语义裁决。
 
@@ -115,11 +115,7 @@ repo scan -> scan-derived target profile + installed inventory
 
 Canonical inventory 统一来源；eligibility 处理 enabled/dependency/placement；宿主原生处理 metadata budget 与 description 截断；projection transaction 用完整 package hash 绑定 plan/apply/receipt，并只删除当前 managed root 或上一份受绑定 receipt 能证明 ownership 且 target 未漂移的 links，外部 skill 永不被当作受管资产删除。
 
-`capability-router` 是宿主按需选择的 fallback adapter，仅在可见 metadata 不足或需要确定性 policy validation 时适用。它从 portable catalog 读取候选，按 `DomainHint` 限定集合，并对宿主提供的 Candidate 做确定性 existence、containment、entrypoint hash、availability 与 side-effect disclosure 校验。它不作普通请求前置，不维护 session、preheat、activation plan 或 MCP/plugin 编排；语义选择始终属于宿主。
-
-模型预设、自定义子代理 bridge 与冷路由 ExecutionAdmission 已于 2026-11-28 整体退役。`skill_projection` 不包含 `native_agent_bridge` 或 `claude_native_agent_bridge`，构建不生成 `agent/native-agent-bridge/` 或 `scripts/execution-admission.ps1`，也不写 `~/.codex/agents` 与 `~/.claude/agents`。模型、effort、子代理、权限与 sandbox 归宿主原生控制；由宿主选择自己的 agent，本仓只验证技能候选和精确依赖闭包。
-
-冷路由的 deterministic seam 只返回 `candidate_discovery_only` 或 `candidate_load_validated`，证明候选、入口文件和依赖闭包的精确校验，授权仅覆盖读取。模型、effort、子代理选择与执行归当前宿主或父任务；如需证明 child 与 `SKILL.md` 真实加载，应另行采集宿主可见的原始事件和用户结果，不得由 router receipt 或 AI 自述外推。
+模型预设、自定义子代理 bridge、冷路由 ExecutionAdmission（2026-11-28）以及 `capability-router`（2026-12-30）均已整体退役。`skill_projection` 不包含 `native_agent_bridge` 或 `claude_native_agent_bridge`，不写 `~/.codex/agents` 与 `~/.claude/agents`；模型、effort、子代理、权限、sandbox 与技能发现归宿主原生控制。
 
 ### 外部 consumer 与技能演进边界
 

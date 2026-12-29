@@ -22,17 +22,6 @@
           ],
           "exclude": []
         },
-        "core-ops": {
-          "include": [
-            "ai-coding-workflow",
-            "code-review-and-quality",
-            "custom-powershell-windows-automation",
-            "personal-wiki",
-            "systematic-debugging",
-            "verification-before-completion"
-          ],
-          "exclude": []
-        },
         "design-interview": {
           "include": [
             "grilling",
@@ -181,8 +170,7 @@
           "drawio-diagram-forge"
         ],
         "mcp": [
-          "mcp-builder",
-          "mcp-cli"
+          "mcp-builder"
         ],
         "presentation": [
           "custom-powerpoint-accessibility",
@@ -307,11 +295,6 @@
       "vendor": "anthropics-skills"
     },
     {
-      "to": "mcp-cli",
-      "from": "mcp-cli",
-      "vendor": "manual"
-    },
-    {
       "vendor": "manual",
       "from": "windows-desktop-e2e",
       "to": "windows-desktop-e2e"
@@ -361,14 +344,6 @@
       "repo": "https://github.com/aktsmm/agent-skills.git",
       "ref": "master",
       "mode": "manual"
-    },
-    {
-      "sparse": true,
-      "repo": "https://github.com/github/awesome-copilot.git",
-      "mode": "manual",
-      "name": "mcp-cli",
-      "ref": "main",
-      "skill": "skills\\mcp-cli"
     },
     {
       "name": "windows-desktop-e2e",

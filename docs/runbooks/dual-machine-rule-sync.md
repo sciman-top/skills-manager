@@ -2,7 +2,7 @@
 
 ## 1. 目的与适用边界
 - 场景：两台电脑维护同一仓库时安全同步代码与提交；第二台机器（或重置后的机器）同步全局用户级规则与各目标仓项目级规则。
-- 不覆盖首次安装（见 `docs/INSTALLATION_AND_MIGRATION.md`）；不复制 `global-rules-*` 命令语法与 schema 细节（见 README「规则审查」节）；宿主技能/MCP 投影不在本篇。
+- 不覆盖首次安装（见 `docs/INSTALLATION_AND_MIGRATION.md`）；不复制 `global-rules-*` 命令语法与 schema 细节（见 `rules/global/README.md`）；宿主技能/MCP 投影不在本篇。
 - 本仓 `main` 有 ruleset 强制 required checks：控制仓自身变更走 推分支 → PR → CI 绿 → merge；目标仓按各自 AGENTS.md 的 D 节收口。
 
 ## 2. 双机普通开发与 PR 收口
@@ -59,11 +59,11 @@
 - WorkBuddy：无扩展名入口是 Node 脚本，使用 `node "$env:LOCALAPPDATA\Programs\WorkBuddyAI\resources\app.asar.unpacked\cli\bin\codebuddy" --help` 核对入口。2026-10-25 国际版 App 5.8.4 实测退出码 1、`Cannot find module '../dist/codebuddy'`，按 `platform_na` 记录，替代验证为 `global-rules-check` 字节一致；可用 CLI 恢复或现有 GUI 提供来源证据后复测，不以 `--version`、空输出或其他版本的 CLI 代替当前执行面验收。需要显式 root 时使用 PowerShell 进程环境变量并在 `finally` 恢复，不使用 POSIX `NAME=value command` 写法。
 - Antigravity：本轮仅确认本机 App 2.26.0 安装版本，未验证可用的非交互加载诊断；优先用 GUI 新会话的规则来源面板核验。当前官方文档已区分 App、CLI 与 IDE/extension 执行面，不将某个执行面缺少入口推广为整个产品无 CLI；不得为核验自动启动或重启 GUI。
 - dsh：本机 shell 无凭据，CLI 探针按 `platform_na` 留痕；判据是 dsh 新会话 baseline 出现 `Instructions from: ~/.dsh/AGENTS.md` 来源段（`rules/global/platforms/dsh.md`）。2026-11-05 `host_loaded` 已证：官方 ACP headless 真实会话日志取证该来源段，另经桌面 UI 探针复核（evidence 见 `artifacts/work/global-rules-dsh-20261105/`）；`live_accepted` 留自然验收。技能共享槽 `~/.agents/skills` 的加载本机 shell 侧按 `platform_na` 记录，复测条件=桌面侧。契约依据为安装包内置插件文档与官方仓 [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)（2026-11-06 核验；developer preview，契约可能随版变更）。
-- 依据：[Codex instructions](https://developers.openai.com/codex/guides/agents-md) 与本机 `codex-cli 0.159.2` help（2026-10-25）；其余宿主入口按当前安装包与 help 核对，不把历史已知故障视为当前探针结果。
+- 依据：[Codex AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) 与本机 `codex-cli` help；其余宿主入口按当前安装包与 help 核对，不把历史已知故障视为当前探针结果。
 
 ## 5. 全量核对节奏（降频判据）
 - 常规健康核对用只读巡检（`.\skills.ps1 doctor`、`global-rules-check`），不构成一轮全量审计。
-- 五宿主增量核对与全渠道风控审查不做固定周期全量重跑：按季度封顶，或由事件触发——宿主大版本升级或回滚、release notes 明示技能/规则/MCP 加载行为变更的宿主版本、技能/MCP 新装或卸载、风控事件（封号/限流/降智）、配额异常、新机迁移。
+- 六宿主增量核对与全渠道风控审查不做固定周期全量重跑：按季度封顶，或由事件触发——宿主大版本升级或回滚、release notes 明示技能/规则/MCP 加载行为变更的宿主版本、技能/MCP 新装或卸载、风控事件（封号/限流/降智）、配额异常、新机迁移。
 - 已知待触发实例：Codex CLI 自 0.176.0 起默认不在初始技能列表中提供 description，隐式调用按技能 `name` 匹配。任一机器升级越过该版本时，按第 4 节重取技能清单注入证据；是否设置 `[features] omit_skill_descriptions = false` 由操作者裁决，本仓不写该键。
 - 触发时按第 4 节探针执行；跨仓个人风控与运维排障见个人知识库（`D:\CODE\personal-wiki`）与本机工具目录，不入控制仓。结论先与上一轮留痕比对，零漂移即收口，不为“更全面”扩测。
 

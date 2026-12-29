@@ -77,7 +77,7 @@ UNCHANGED=True
 pwsh -NoProfile -File .\tests\run.ps1 -TestPath tests/Unit/GeneratedGuardHook.Tests.ps1
 ```
 
-手工核对事件编码时不要用函数间管道：Pester 4 + PowerShell 7 + 中文代码页会把中文参数
+手工核对事件编码时不要用函数间管道：Pester + PowerShell 7 + 中文代码页会把中文参数
 转码成乱码。测试改为写 UTF-8 事件文件并用 `-RedirectStandardInput` 送入 stdin。
 
 复跑真实探针时用 `codex exec --dangerously-bypass-hook-trust --sandbox workspace-write`，
