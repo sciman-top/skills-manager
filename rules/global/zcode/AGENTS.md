@@ -43,10 +43,10 @@
 - 根规则只留有依据的稳定判断。新增一条规则须替换一条旧规则；默认不新增常驻 gate、hook 或 schema。改规则前做 drift review，改后核对唯一源、文件一致性与回滚。
 - 硬上限 `130 lines/16 KiB`：85% 警告，95% 阻断。
 ## B. ZCode 平台差异
-<!-- verified: 2026-10-05 | zcode.z.ai/cn/docs/agents | ZCode / GLM -->
+<!-- verified: 2026-12-29 | zcode.z.ai/cn/docs/agents + local rollout probe | ZCode / GLM -->
 ### B.1 加载链
 - 任务启动时按顺序拼接 `~/.zcode/AGENTS.md` 与当前 Workspace 根 `AGENTS.md`；Workspace 指令是项目主要来源。不扫描嵌套规则，不展开 import/include，不持续读取 `CLAUDE.md`。
-- 用户级 Skill 位于 `~/.zcode/skills/<skill-name>/SKILL.md`；使用当前可见 metadata/native tool，不根据文件存在推断已加载。
+- 用户级 Skill 走共享槽 `~/.agents/skills/<skill-name>/SKILL.md`（不另建 `~/.zcode/skills` 投影）；使用当前可见 metadata/native tool，不根据文件存在推断已加载。
 - 用户级 MCP 为 `~/.zcode/cli/config.json` 的 `mcp.servers`，工作区为 `<workspace>/.zcode/config.json`；`.agents/mcp.json` 仅在同作用域原生 MCP 为空时后备，不合并。工作区 MCP 会自动连接，打开未知仓库前先审查；配置存在不授权其写入或命令。
 - 子智能体的规则注入依版本与配置决定；Explore 默认不注入，不依赖自动继承，委派时显式传递必要约束。子智能体不能再派子智能体。
 ### B.2 诊断与强制
