@@ -93,4 +93,36 @@ Describe 'Checked-in skill content' {
         $guide | Should -Match 'https://code\.claude\.com/docs/en/best-practices'
         $guide | Should -Match 'https://github\.com/github/spec-kit'
     }
+
+    It 'keeps the personal-wiki skill inside the wiki data-plane contract' {
+        $skillDir = Join-Path $repoRoot 'overrides/custom/personal-wiki'
+        $contractPath = Join-Path $skillDir 'contract.json'
+        Test-Path -LiteralPath $contractPath -PathType Leaf | Should -BeTrue -Because 'the skill must ship a snapshot of personal-wiki/scripts/contract.json'
+        $contract = Get-Content -LiteralPath $contractPath -Raw | ConvertFrom-Json
+        $contract.version | Should -BeGreaterOrEqual 3
+
+        # Every script the skill tells the agent to run must exist in the wiki contract
+        # (the wiki lint proves the contract matches the scripts on disk).
+        $skill = Get-Content -LiteralPath (Join-Path $skillDir 'SKILL.md') -Raw
+        $referenced = @([regex]::Matches($skill, 'scripts[\\/]+([A-Za-z0-9_-]+\.ps1)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $referenced.Count | Should -BeGreaterThan 0
+        foreach ($scriptName in $referenced) {
+            @($contract.scripts) | Should -Contain $scriptName -Because ("SKILL.md references scripts/$scriptName, which the wiki contract does not declare")
+        }
+
+        # The frontmatter the skill describes must be the one the wiki lint enforces.
+        $known = @($contract.frontmatter.required_active) + @($contract.frontmatter.required_archived) + @($contract.frontmatter.optional)
+        foreach ($key in @('verified_at', 'keywords', 'supersedes')) { $known | Should -Contain $key }
+        $skill | Should -Match 'verified_at'
+        $skill | Should -Not -Match 'updated_at'
+
+        # Where the sibling wiki checkout exists (developer machines), the snapshot must equal
+        # the live contract. CI has no sibling checkout and relies on the assertions above.
+        $siblingRoot = if ($env:PERSONAL_WIKI_DIR) { $env:PERSONAL_WIKI_DIR } else { 'D:\CODE\personal-wiki' }
+        $livePath = Join-Path $siblingRoot 'scripts/contract.json'
+        if (Test-Path -LiteralPath $livePath -PathType Leaf) {
+            $normalize = { param($text) ($text -replace "`r`n", "`n").Trim() }
+            & $normalize (Get-Content -LiteralPath $livePath -Raw) | Should -Be (& $normalize (Get-Content -LiteralPath $contractPath -Raw)) -Because 'overrides/custom/personal-wiki/contract.json drifted from the live personal-wiki contract'
+        }
+    }
 }
