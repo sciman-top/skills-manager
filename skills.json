@@ -30,32 +30,6 @@
             "code-review-and-quality",
             "custom-powershell-windows-automation",
             "personal-wiki",
-            "research",
-            "sandbox-slow-test-diagnosis",
-            "systematic-debugging",
-            "verification-before-completion"
-          ],
-          "exclude": []
-        },
-        "core-web": {
-          "include": [
-            "ai-coding-workflow",
-            "capability-router",
-            "code-review-and-quality",
-            "context-engineering",
-            "personal-wiki",
-            "systematic-debugging",
-            "verification-before-completion"
-          ],
-          "exclude": []
-        },
-        "core-python": {
-          "include": [
-            "ai-coding-workflow",
-            "capability-router",
-            "code-review-and-quality",
-            "context-engineering",
-            "personal-wiki",
             "systematic-debugging",
             "verification-before-completion"
           ],
@@ -131,15 +105,13 @@
       },
       "domain_memberships": {
         "browser": [
-          "webapp-testing",
-          "research"
+          "webapp-testing"
         ],
         "engineering": [
           "codebase-design",
           "context-engineering",
           "documentation-and-adrs",
           "domain-modeling",
-          "draft-spec",
           "idea-refine",
           "personal-wiki"
         ],
@@ -155,15 +127,13 @@
           "custom-powershell-windows-automation",
           "deprecation-and-migration",
           "gh-fix-ci",
-          "sandbox-slow-test-diagnosis",
           "security-and-hardening",
           "shipping-and-launch",
           "systematic-debugging",
           "verification-before-completion"
         ],
         "coding-strict": [
-          "systematic-debugging",
-          "test-driven-development"
+          "systematic-debugging"
         ],
         "general": [
           "personal-wiki",
@@ -205,7 +175,6 @@
         "decision": [
           "documentation-and-adrs",
           "domain-modeling",
-          "draft-spec",
           "grilling",
           "idea-refine"
         ],
@@ -213,7 +182,6 @@
           "data-visualization",
           "drawio-diagram-forge"
         ],
-        "frontend": [],
         "mcp": [
           "mcp-builder",
           "mcp-cli"
@@ -245,11 +213,6 @@
       "ref": "main"
     },
     {
-      "name": "superpowers",
-      "repo": "https://github.com/obra/superpowers.git",
-      "ref": "main"
-    },
-    {
       "ref": "main",
       "name": "agent-skills-2",
       "repo": "https://github.com/addyosmani/agent-skills.git"
@@ -277,21 +240,6 @@
       "vendor": "anthropics-skills"
     },
     {
-      "from": "skills\\systematic-debugging",
-      "to": "systematic-debugging",
-      "vendor": "superpowers"
-    },
-    {
-      "from": "skills\\verification-before-completion",
-      "to": "verification-before-completion",
-      "vendor": "superpowers"
-    },
-    {
-      "from": "skills\\test-driven-development",
-      "to": "test-driven-development",
-      "vendor": "superpowers"
-    },
-    {
       "from": "skills\\skill-creator",
       "to": "skill-creator",
       "vendor": "anthropics-skills"
@@ -304,11 +252,6 @@
     {
       "from": "skills\\api-and-interface-design",
       "to": "api-and-interface-design",
-      "vendor": "agent-skills-2"
-    },
-    {
-      "from": "skills\\code-review-and-quality",
-      "to": "code-review-and-quality",
       "vendor": "agent-skills-2"
     },
     {
@@ -377,11 +320,6 @@
       "to": "windows-desktop-e2e"
     },
     {
-      "from": "research",
-      "to": "research",
-      "vendor": "manual"
-    },
-    {
       "from": "microsoft-code-reference",
       "vendor": "manual",
       "to": "microsoft-code-reference"
@@ -390,11 +328,6 @@
       "to": "microsoft-docs",
       "vendor": "manual",
       "from": "microsoft-docs"
-    },
-    {
-      "to": "grilling",
-      "from": "grilling",
-      "vendor": "manual"
     },
     {
       "from": "domain-modeling",
@@ -433,14 +366,6 @@
       "mode": "manual"
     },
     {
-      "mode": "vendor",
-      "skill": "skills\\api-and-interface-design",
-      "name": "agent-skills-2",
-      "repo": "https://github.com/addyosmani/agent-skills.git",
-      "sparse": false,
-      "ref": "main"
-    },
-    {
       "sparse": true,
       "repo": "https://github.com/github/awesome-copilot.git",
       "mode": "manual",
@@ -455,14 +380,6 @@
       "skill": "skills\\windows-desktop-e2e",
       "mode": "manual",
       "repo": "https://github.com/affaan-m/everything-claude-code.git"
-    },
-    {
-      "name": "research",
-      "ref": "main",
-      "skill": "skills\\engineering\\research",
-      "repo": "https://github.com/mattpocock/skills.git",
-      "mode": "manual",
-      "sparse": true
     },
     {
       "name": "codebase-design",
@@ -487,14 +404,6 @@
       "sparse": false,
       "ref": "caa3d670bf2814171dba4f7346ece5080964021e",
       "name": "microsoft-docs"
-    },
-    {
-      "name": "grilling",
-      "repo": "https://github.com/mattpocock/skills.git",
-      "ref": "main",
-      "skill": "skills\\productivity\\grilling",
-      "sparse": true,
-      "mode": "manual"
     },
     {
       "repo": "https://github.com/mattpocock/skills.git",
@@ -629,9 +538,6 @@
         "enabled": [
           "playwright"
         ]
-      },
-      "database": {
-        "enabled": []
       },
       "off": {
         "enabled": []

@@ -1,4 +1,4 @@
-Describe 'skills.json versioned schema contract' {
+﻿Describe 'skills.json versioned schema contract' {
     BeforeAll {
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $scriptPath = Join-Path $repoRoot 'scripts\verify-skills-config.ps1'
@@ -140,7 +140,7 @@ function Invoke-ConfigVerifier([string]$ConfigPath, [string]$Mode = 'enforce', [
         $schema.additionalProperties | Should -Be $false
         @($schema.'$defs'.mcpServer.properties.transport.enum) | Should -Not -Contain 'sse'
         $schema.'$defs'.mapping.properties.to.pattern | Should -Be '^[a-z0-9]+(?:-[a-z0-9]+)*$'
-        @($schema.'$defs'.target.properties.host.enum) | Should -Be @('codex', 'claude', 'zcode')
+        @($schema.'$defs'.target.properties.host.enum) | Should -Be @('codex', 'claude', 'zcode', 'antigravity', 'workbuddy', 'dsh')
         $schema.'$defs'.skillProjection.properties.projection_profiles.'$ref' | Should -Be '#/$defs/projectionProfiles'
         $schema.'$defs'.projectionProfiles.properties.schema_version.const | Should -Be 1
         @($schema.'$defs'.skillProjection.properties.PSObject.Properties.Name) | Should -Not -Contain 'native_agent_bridge'

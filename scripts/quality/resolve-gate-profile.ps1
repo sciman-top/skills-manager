@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$BaseSha = '',
     [string]$HeadSha = 'HEAD',
@@ -60,7 +60,6 @@ $sourceTests = @{
     'src/Main.ps1' = @('MainDispatch', 'MenuStructure')
     'src/Version.ps1' = @('MainDispatch', 'PowerShellCompatibility')
     'scripts/guard-generated.ps1' = @('GeneratedGuardHook')
-    'scripts/guard-stop-verification.ps1' = @('StopGuardHook')
     'scripts/quality/resolve-gate-profile.ps1' = @('ResolveGateProfile', 'QualityGateAuto', 'CiWorkflow')
     'tests/run.ps1' = @('TestRunner')
 }
@@ -73,7 +72,7 @@ $skillFocusedTests = @(
 $assetFreeTests = @('AuditTargets', 'AuditTargetsHardening', 'CapabilityInventory',
     'ReadOnlyCli', 'RuleContent', 'RuleDiagnostics', 'GlobalRuleProjection',
     'SkillContent', 'SkillMetadata', 'SkillProjectionProfiles',
-    'AiCodingCommand', 'GeneratedGuardHook', 'StopGuardHook',
+    'AiCodingCommand', 'GeneratedGuardHook',
     'QualityGateAuto', 'ResolveGateProfile', 'CiWorkflow', 'TestRunner') |
     ForEach-Object { 'tests/Unit/{0}.Tests.ps1' -f $_ }
 

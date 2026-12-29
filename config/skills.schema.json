@@ -42,7 +42,7 @@
       "additionalProperties": true,
       "properties": {
         "path": { "$ref": "#/$defs/nonEmptyString" },
-        "host": { "type": "string", "enum": ["codex", "claude", "zcode"] },
+        "host": { "type": "string", "enum": ["codex", "claude", "zcode", "antigravity", "workbuddy", "dsh"] },
         "managed_link_only": { "type": "boolean" },
         "receipt_path": { "type": "string", "pattern": "^reports[\\\\/]skill-projection[\\\\/][^\\\\/]+\\.json$" }
       }
@@ -168,7 +168,10 @@
           "properties": {
             "codex": { "$ref": "#/$defs/projectionHost" },
             "claude": { "$ref": "#/$defs/projectionHost" },
-            "zcode": { "$ref": "#/$defs/projectionHost" }
+            "zcode": { "$ref": "#/$defs/projectionHost" },
+            "antigravity": { "$ref": "#/$defs/projectionHost" },
+            "workbuddy": { "$ref": "#/$defs/projectionHost" },
+            "dsh": { "$ref": "#/$defs/projectionHost" }
           }
         }
       }

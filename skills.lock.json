@@ -13,24 +13,9 @@
       "repo": "https://github.com/anthropics/skills.git",
       "ref": "main",
       "commit": "719bc4d770751e89b8937629f83a2f87bcdef070"
-    },
-    {
-      "name": "superpowers",
-      "repo": "https://github.com/obra/superpowers.git",
-      "ref": "main",
-      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195"
     }
   ],
   "imports": [
-    {
-      "name": "agent-skills-2",
-      "mode": "vendor",
-      "repo": "https://github.com/addyosmani/agent-skills.git",
-      "ref": "main",
-      "skill": "skills\\api-and-interface-design",
-      "sparse": false,
-      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08"
-    },
     {
       "name": "codebase-design",
       "mode": "manual",
@@ -86,15 +71,6 @@
       "commit": "49f948faa9258a0c61caceaf225e179651397431"
     },
     {
-      "name": "grilling",
-      "mode": "manual",
-      "repo": "https://github.com/mattpocock/skills.git",
-      "ref": "main",
-      "skill": "skills\\productivity\\grilling",
-      "sparse": true,
-      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
-    },
-    {
       "name": "mcp-cli",
       "mode": "manual",
       "repo": "https://github.com/github/awesome-copilot.git",
@@ -120,15 +96,6 @@
       "skill": "skills\\microsoft-docs",
       "sparse": false,
       "commit": "caa3d670bf2814171dba4f7346ece5080964021e"
-    },
-    {
-      "name": "research",
-      "mode": "manual",
-      "repo": "https://github.com/mattpocock/skills.git",
-      "ref": "main",
-      "skill": "skills\\engineering\\research",
-      "sparse": true,
-      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
     },
     {
       "name": "windows-desktop-e2e",

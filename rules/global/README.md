@@ -35,7 +35,7 @@ pwsh -NoProfile -File tests/run.ps1 -TestPath tests/Unit/GlobalRuleProjection.Te
 
 执行面沿用宿主原生选择：规则只声明冷发现、读取授权与依赖闭包，不固定子代理、模型、effort 或执行合同，也不写宿主的 `agents` 目录。项目侧代理桥接与执行许可已退休；文件投影、新会话加载和自然流量验收仍须分别记录。
 
-项目根 `AGENTS.md` 继续由每个仓库独立维护。Claude 用 `CLAUDE.md` 的 `@AGENTS.md` 引用承接；Antigravity 原生读取 `AGENTS.md`，仓根已有 `AGENTS.md` 时**禁止**保留 `.agents/rules/00-project.md` 内联副本（否则会双倍注入）。仅在确需独立条件规则目录时使用 `.agents/rules/*.md`，必须包含合法 `trigger: always_on/model_decision/glob/manual` 前言，内联用 `@[label](relpath)` 语法（例如在项目 `.agents/rules/*.md` 内写指向 `../../AGENTS.md` 的链接；全局 `GEMINI.md` 内勿写字面 `@../../AGENTS.md` 示例，以免宿主 `rules.go` 相对 `~/.gemini/` 误解析 `C:\Users\AGENTS.md`）；裸 `@文件` 只表示路径引用。依据：[Antigravity Rules](https://antigravity.google/docs/rules)（2026-10-08 读取）与本机 Antigravity 实测。WorkBuddy 静态报告列出候选文件、遮蔽和独立目录组，明确未检查的仓外祖先、imports、解析及条件激活，不宣称完整加载。已退役的旧 `~/.codebuddy` 目录（无活跃 `CODEBUDDY.md/.mdc` 且存在 `CODEBUDDY.md.retired*` 标记）不再作为活跃 peer 触发误报。子目录的必要边界应在根规则给出按需读取入口，不依赖宿主展开嵌套规则。
+项目根 `AGENTS.md` 由每个仓库独立维护：Claude 用 `CLAUDE.md` 的 `@AGENTS.md` 承接，Antigravity 原生读取 `AGENTS.md`（禁止保留 `.agents/rules/00-project.md` 副本）。各宿主的详细加载链与限制均以 `platforms/<host>.md` 为唯一真源，本节不复述。
 
 用户级宿主差异的唯一事实源是 `platforms/<host>.md` 的 B 节（六份宿主文件的生成源）：Claude Desktop Code tab 与本机配置的关系见 `claude.md`；Codex Personalization/Work Web 不互投见 `codex.md`；ZCode 嵌套规则边界见 `zcode.md`；dsh 全局链、共享槽、64 KiB 预算与沙箱/审批强制面见 `dsh.md`。本节不再复述这些事实，避免双写漂移。
 
@@ -57,6 +57,4 @@ Get-ChildItem 'D:\CODE' -Directory | Where-Object { $_.Name -ne 'external' } | F
 } | Format-Table -AutoSize
 ```
 
-若目标仓存在未提交业务改动，核对 `git diff --cached --name-only` 为空后仅用显式路径 `git add -- AGENTS.md CLAUDE.md GEMINI.md` 单独提交规则变更，不混入业务文件。
-
-同一轮顺手核对各仓 CI 健康：`pwsh -NoProfile -File docs/hygiene-forensics/Get-CiStatus.ps1 -RepoPath <repo> -Commits 10`。同一检查在连续多个提交上失败即门禁已失效（之后每个提交都静默继承红），巡检报告须列出并按父提交归因，不得因「不是本轮引起」略过。只由 PR 事件触发的仓（如本仓）在分支提交上没有检查记录，以已合并 PR 的检查为准。
+若目标仓存在未提交业务改动，核对 `git diff --cached --name-only` 为空后仅用显式路径 `git add -- AGENTS.md CLAUDE.md GEMINI.md` 单独提交规则变更，不混入业务文件。跨仓 CI 健康巡检使用本机工具目录中的 `Get-CiStatus.ps1`（不随控制仓分发）。

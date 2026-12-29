@@ -36,8 +36,7 @@
 随后 `build.ps1` 重新生成，连同 `skills.ps1`/`skills.lib/` 一起提交。
 
 宿主 hook 与守卫脚本同属扩展触点，但只有一个真源：`.claude/settings.json` 与
-`.codex/config.toml` 都调用 `scripts/guard-generated.ps1`，Stop 守卫为
-`scripts/guard-stop-verification.ps1`。新增或修改守卫须同步在
+`.codex/config.toml` 都调用 `scripts/guard-generated.ps1`。新增或修改守卫须同步在
 `resolve-gate-profile.ps1` 登记行为测试映射，并在
 [宿主 Hook 强制面](../runbooks/agent-hook-enforcement.md) 更新覆盖与限制说明；
 不要把守卫脚本复制到宿主私有目录。
@@ -65,7 +64,7 @@
 
 `src/Application/AgentBuild.ps1` 负责 `agent/` 物化：映射解析、技能名冲突校验，以及构建事务的备份、完成和回滚。`src/Commands/Install.Presentation.ps1` 承载 Install 专属展示 helper（预览格式化、构建摘要、DRYUN 镜像收集），随 Install 闭包惰性加载；dry-run 门卫与 RoboMirror 留在 `src/Core.ps1` 基座。`src/Commands/Install.ps1` 保留安装/卸载交互、`构建生效` 的命令编排与宿主投影调用；安装选择逻辑和构建事务可分别修改。三者沿用现有函数接口与构建闭包加载，不增加独立状态或加载机制。修改物化或回滚行为复用 `AgentBuild.Tests.ps1`，命令编排复用 `Core.Tests.ps1` 与 `E2E/Workflow.Tests.ps1`；跨面变更仍按最低门禁选择 full。
 
-配置 validator 负责 schema、path containment、duplicate name、mapping、MCP 与 projection invariants。当前 `skills.json` 使用 schema v3：11 个受管顶层字段采用 allowlist，未知顶层字段 fail closed；v2 仍保留只读迁移兼容并仅输出 observation。该迁移由 [HSM-CFG-300/310](../archive/skills-manager-hardening-implementation-plan.md) 按 observe→enforce 两步落地，后续 schema 变更必须保留兼容窗口与回滚合同。未知顶层字段不得成为新的 runtime/任务控制面入口。source update 负责 revision/origin/dirty checks；build 只消费验证后的 source 和 override。
+配置 validator 负责 schema、path containment、duplicate name、mapping、MCP 与 projection invariants。当前 `skills.json` 使用 schema v3：11 个受管顶层字段采用 allowlist，未知顶层字段 fail closed；v2 仍保留只读迁移兼容并仅输出 observation。后续 schema 变更必须按 observe→enforce 两步保留只读兼容窗口与可回滚迁移合同。未知顶层字段不得成为新的 runtime/任务控制面入口。source update 负责 revision/origin/dirty checks；build 只消费验证后的 source 和 override。
 
 `scripts/weekly-skills-update.ps1` 是外部调用 seam 上的 skills-only maintenance adapter：它复用 update 与 quick gate，并限制分支、并发和 tracked write set。Windows Task Scheduler 的注册、更新、删除、运行账户与触发频率属于 host/operator lifecycle，不是本仓 module。
 
@@ -122,44 +121,9 @@ Canonical inventory 统一来源；eligibility 处理 enabled/dependency/placeme
 
 冷路由的 deterministic seam 只返回 `candidate_discovery_only` 或 `candidate_load_validated`，证明候选、入口文件和依赖闭包的精确校验，授权仅覆盖读取。模型、effort、子代理选择与执行归当前宿主或父任务；如需证明 child 与 `SKILL.md` 真实加载，应另行采集宿主可见的原始事件和用户结果，不得由 router receipt 或 AI 自述外推。
 
-### Hermes consumer 与受控技能演进（未来、POC 门禁）
+### 外部 consumer 与技能演进边界
 
-Hermes 不是本仓的运行主链，也不是本仓需要嵌入的 runtime。它是一个可能消费技能的外部宿主；目前不存在 `HermesAdapter`、Gateway controller、Kanban bridge 或任何对 `~/.hermes` 的写路径。本仓也不管理 Codex 或 Claude 的自定义子代理目录。
-
-在隔离 POC 未证明真实差异前，Hermes 只应消费项目级 `.agents/skills`，或消费经 ACL/独立用户保护的只读副本。现有 native projection 已能表达 source、package hash、managed/external ownership、receipt 和 rollback 时，不新增 consumer module。
-
-`native_openai_codex` POC 与 `codex_app_server` POC 是两种不可互相替代的证据模式：前者不能证明后者的 host integration、managed block 或 MCP/plugin migration。两者都不能单独证明 `host_loaded`；每个拟议 consumer 必须以匹配的 runtime 路径、fresh host probe 和真实调用验收。
-
-为减少操作性人工，协作 harness 可以自动执行无共享宿主写入的证据收集，但这不是新的 Hermes/skills-manager runtime 或状态库。每次 POC 只将既有 task brief/receipt 分类为 `auto_evidence`、`auto_stop` 或 `human_decision`：前者仅收集基线 hash、公开 inventory、固定 marker、package/schema/test 结果和 worktree 状态；后者在缺 marker、显式 provider/API 失败、shared config/MCP/plugin 非预期差异、write-set 越界或无法归因的权限变化时停止而不重试。`human_decision` 只承接共享宿主配置的保留/窄回滚、认证/权限升级、共享技能准入、非预授权 merge/push/release 与真实业务验收。自动证据收集、自动停止或 Git receipt 均不证明 `host_loaded` 或 `live_accepted`。
-
-一个 task brief 可以预先声明 `allow_auto_local_merge=true`，但仅适用于无 remote 的 POC 仓：单一 worktree、固定 write set、无共享宿主差异、最低 gate 与独立 review 均通过、且 diff 不含凭据/生产配置/外部资产。满足该封闭条件时 harness 可在本地 commit/merge 并记录 receipt；任何条件不满足即回到 `human_decision`。这不允许自动 push、release 或改变 merge/release/live acceptance 的 owner。
-
-只有同时满足下列条件才允许实现独立 consumer seam：
-
-1. 一个与拟议 consumer runtime 匹配的隔离 POC 已证明 Hermes 对现有 native projection 有无法承载的稳定差异。
-2. 至少一个真实 consumer 和一个可复现的 caller/验收流程存在；差异不是未来猜测。
-3. 新 interface 可以保持为 `consumer_id + source fingerprint + target root + ownership/write policy + receipt + rollback`，且不泄露模型、会话、任务或权限语义。
-4. 配置、计划、应用、回滚与 host probe 都能单独验证；缺少任何一项时保持 `not_implemented`。
-
-若上述条件成立，consumer module 的 depth 应集中管理受管副本/链接、hash 绑定、ownership、原子替换、receipt 与 rollback；其 interface 不得演化为通用 agent orchestration framework。
-
-技能演进同样不是 daemon。正确的数据流是：
-
-```text
-observed need
-  -> project-local or sandbox candidate
-  -> deterministic package/schema/safety validation
-  -> reviewed Git change-set or reviewed source root
-  -> explicit admission into skills.json / lock / overrides
-  -> build + affected tests
-  -> optional projection receipt
-  -> fresh-host probe
-  -> real task acceptance
-```
-
-其中 `observed need` 可以来自 ChatGPT Desktop、Hermes、Codex、CI 或人工；但 candidate 仍是普通文件/Git change-set，review/admission 是人工或被明确指定的独立 owner 决策。任何 Agent 的自动反思、记忆或自评都只能生成 proposal，不能越过 admission。
-
-`Assert-SkillPackageSafe`、canonical identity、path containment、完整 package hash、受管 projection receipt 与 source/lock 是该链的确定性基础。不得为 proposal 新建第二任务数据库、长期 evidence archive、hidden memory store 或自动发布系统。
+本仓不包含外部 runtime bridge、Gateway/Kanban/daemon 或自主演化控制面。任何新技能准入必须走普通 Git change-set（`skills.json` / `skills.lock.json` / `overrides/`）经审查与 `build + tests` 后进入，不新建第二状态数据库或自动发布系统。
 
 ### MCP transport diagnostics
 
@@ -200,7 +164,7 @@ Tag release 在 checksum 与 ZIP 内 manifest 之外，为三个发布资产签�
 
 ## 5. 构建与验证
 
-跨宿主模型编排与独立 preset 工具已于 2026-11-28 退休移除（历史设计见 docs/archive/README.md）；现无专属源码映射或 verifier，`src/` 下全部 .ps1 属主 CLI 构建链。
+跨宿主模型编排与独立 preset 工具已于 2026-11-28 退休移除；现无专属源码映射或 verifier，`src/` 下全部 .ps1 属主 CLI 构建链。
 
 验证顺序为 `build -> test -> contract/invariant -> hotspot`：
 
