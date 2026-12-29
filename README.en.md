@@ -17,10 +17,10 @@
 
 ### What Pain Point Does It Solve?
 
-When using OpenAI Codex, Claude Code, ZCode, Antigravity (Gemini), or WorkBuddy across multiple Windows machines, you frequently run into:
+When using OpenAI Codex, Claude Code, DeepSeek Harness, ZCode, Antigravity (Gemini), or WorkBuddy across multiple Windows machines, you frequently run into:
 
 - **Config Duplication**: Manually copying `.agents/skills` or configuring MCP JSON every time you switch from your desktop to your laptop.
-- **Host Fragmentation**: Codex, Claude Code, ZCode, Antigravity, and WorkBuddy expose different skill and MCP entry points. Adding a single skill otherwise requires updating several paths.
+- **Host Fragmentation**: Codex, Claude Code, DeepSeek Harness, ZCode, Antigravity, and WorkBuddy expose different skill and MCP entry points. Adding a single skill otherwise requires updating several paths.
 - **Upstream Prompt Drift**: A third-party skill quietly updates upstream with breaking changes, degrading agent behavior without any commit history.
 - **Over-Engineered Meta-Agents**: You want clean management, not a bloated daemon that hijacks your API keys or proxies your network traffic.
 
@@ -37,14 +37,14 @@ When using OpenAI Codex, Claude Code, ZCode, Antigravity (Gemini), or WorkBuddy 
        ┌──────────────┬────────────────────┼───────────────────┬──────────────┐
        ▼              ▼                    ▼                   ▼              ▼
   OpenAI Codex   Claude Code             ZCode            Antigravity     WorkBuddy
-(~/.agents/skills) (~/.claude/skills)    (~/.zcode/skills)   (~/.gemini/...) (Local targets)
+(~/.agents/skills) (~/.claude/skills)   (~/.agents/skills) (~/.gemini/...) (Local targets)
 ```
 
 ---
 
 ## Key Features
 
-- 🎯 **One Config, Multiple Hosts**: Managed projection adapters for OpenAI Codex, Claude Code, ZCode, Antigravity (Gemini), and WorkBuddy. Projection does not by itself prove a fresh host session loaded the skill or that a live workflow passed.
+- 🎯 **One Config, Multiple Hosts**: Managed projection adapters for OpenAI Codex, Claude Code, DeepSeek Harness, ZCode, Antigravity (Gemini), and WorkBuddy. Projection does not by itself prove a fresh host session loaded the skill or that a live workflow passed.
 - 🔒 **Version-Locked (Lockfile)**: `skills.lock.json` pins exact commit hashes to protect your prompt supply chain against breaking changes.
 - 🔌 **Unified MCP Management**: Configure `stdio` or Streamable HTTP compatible MCP servers once. Switch profiles (`coding`, `browser`, `database`, `off`) and sync to the targets declared in `skills.json` with a single command.
 - 🔍 **Target Repo Capability Audit**: Scan any local project repository, detect missing domain capabilities, and generate a safe, verifiable 3-file decision package (Snapshot -> Recommendation -> Receipt).
@@ -58,11 +58,12 @@ When using OpenAI Codex, Claude Code, ZCode, Antigravity (Gemini), or WorkBuddy 
 
 | AI Host | Skill Projection | Default Profile | MCP Target Format |
 | :--- | :--- | :--- | :--- |
-| **OpenAI Codex** | Shared `~/.agents/skills`; does not write `~/.codex/agents`; the host owns subagents | `core-lean` (7 curated) | Native Codex MCP config |
-| **Claude Code** | User-level `~/.claude/skills` junctions; does not write `~/.claude/agents`; the host owns subagents | `core-lean` (7 curated) | `~/.claude.json` / Desktop config |
-| **ZCode** | `~/.zcode/skills` junction | `core-lean` (7 curated) | `~/.zcode/cli/config.json` |
-| **Antigravity (Gemini)** | `~/.gemini/config/skills` junction | `core-ops` (8 enhanced) | `mcp_config.json` |
-| **WorkBuddy** | Managed local targets | `core-ops` (8 enhanced) | Standard workspace config |
+| **OpenAI Codex** | Shared `~/.agents/skills`; does not write `~/.codex/agents`; the host owns subagents | `core-lean` (6 curated) | Native Codex MCP config (`~/.codex`) |
+| **DeepSeek Harness** | Shared `~/.agents/skills`; global rules projected to `~/.dsh/AGENTS.md` | `core-lean` (6 curated) | Not projected (unverified) |
+| **Claude Code** | User-level `~/.claude/skills` junctions; does not write `~/.claude/agents`; the host owns subagents | `core-lean` (6 curated) | `~/.claude.json` / Desktop config |
+| **ZCode** | Shared `~/.agents/skills`; global rules projected to `~/.zcode/AGENTS.md` | Shared root set | `~/.zcode/cli/config.json` |
+| **Antigravity (Gemini)** | `~/.gemini/config/skills` junction | `core-lean` (6 curated) | `mcp_config.json` |
+| **WorkBuddy** | Managed local targets (`~/.workbuddy/skills`) | `core-lean` (6 curated) | Target root `mcp.json` |
 
 ---
 

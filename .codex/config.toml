@@ -1,6 +1,6 @@
 approval_policy = "on-request"
 
-# 生成物守卫与 Stop 验证守卫。两个脚本与 Claude Code 共用，脚本本身只有一个副本。
+# 生成物守卫。与 Claude Code 共用，脚本本身只有一个副本。
 # Codex 把 Bash 统一记为 tool_name=Bash，apply_patch 的编辑记为 apply_patch，
 # 因此 PreToolUse 同时匹配两者。项目级 hook 首次使用需在 `/hooks` 审查并信任。
 #
@@ -28,12 +28,3 @@ command = 'pwsh -NoProfile -File scripts/guard-generated.ps1 -DenyJson'
 command_windows = 'pwsh -NoProfile -File scripts/guard-generated.ps1 -DenyJson'
 timeout = 30
 statusMessage = "Checking generated-file write boundary"
-
-[[hooks.Stop]]
-
-[[hooks.Stop.hooks]]
-type = "command"
-command = 'pwsh -NoProfile -File scripts/guard-stop-verification.ps1'
-command_windows = 'pwsh -NoProfile -File scripts/guard-stop-verification.ps1'
-timeout = 180
-statusMessage = "Checking generated-bundle drift and verification evidence"

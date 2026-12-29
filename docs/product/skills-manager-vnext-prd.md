@@ -51,7 +51,7 @@
 - 冷技能路由（`capability-router`、CSR 系列）：工程冻结。治理层（场景矩阵、receipt verifier、验收 runbook 与路线图）已移除，仅保留 router 与冷发现 catalog。
 - 目标仓审查的 apply 链（recommendations 的 preflight / dry-run / apply / compensation 及对应 receipt 段，`FR-AUD-003` 至 `FR-AUD-005`）：工程冻结。本机 2026-04-19 至 2026-12-25 的 133 份回执中 `apply` 段非空数为 0（dry-run 32 次）。扫描、快照与 recommendations 生成（`FR-AUD-001`、`FR-AUD-002`）不在冻结范围，按 dual-machine-rule-sync runbook 第 5 节的节奏使用。
 
-已退休：跨宿主模型编排、独立 preset 工具、自定义子代理投影（原 `src/Application/NativeAgentBridge.ps1` 与 `overrides/resources/native-agent-bridge/`）及冷路由专用 ExecutionAdmission 均在 2026-11-28 按用户裁决移除；模型、effort、子代理、权限和 sandbox 归各宿主原生管理。历史设计见 [docs/archive/README.md](../archive/README.md)。
+已退休：跨宿主模型编排、独立 preset 工具、自定义子代理投影（原 `src/Application/NativeAgentBridge.ps1` 与 `overrides/resources/native-agent-bridge/`）及冷路由专用 ExecutionAdmission 均在 2026-11-28 按用户裁决移除；模型、effort、子代理、权限和 sandbox 归各宿主原生管理（历史设计留存 Git 历史）。
 
 ## 4. 产品原则
 
@@ -72,7 +72,7 @@
 - `FR-SKL-004`：本地 override 只进入 `overrides/{custom,patches,resources}`，patch 记录 provenance。
 - `FR-SKL-005`：卸载只撤配置与受管输出，不删除未授权源码或宿主-owned assets。
 - `FR-SKL-006`：`check-updates --json` 只读报告 current/target/changed/source；仓库可提供可重复调用且 fail-closed 的 skills-only maintenance runner，但计划任务的创建、更新、删除、运行账户、触发频率与宿主验收由 host/operator 持有；runner 不同步 MCP；锁定提交不直接推 main，自动推 `weekly-lock/*` 分支并开 PR 供人工审阅合并（PR 失败不致命）。调度注册是交互式 operator 的显式动作；调度 runner 仅检查/更新 skills-manager 自身，绝不修改宿主 MCP 配置。
-- `FR-SKL-007`（当前实现）：`skills.json` schema v3 顶层为 allowlist，仅允许 `schema_version`、`sync_mode`、`update_force`、`skill_projection`、`vendors`、`mappings`、`imports`、`targets`、`mcp_servers`、`mcp_profiles`、`mcp_targets`；v3 下未知顶层字段 fail closed。v2 保持只读迁移兼容并仅输出 observation；v2 到 v3 的迁移已按一次性、可回滚与迁移/回滚/兼容三件套验证完成。后续 schema 变更仍须遵守 [加固实施计划](../archive/skills-manager-hardening-implementation-plan.md) HSM-CFG-300/310 的兼容窗口与回滚合同。
+- `FR-SKL-007`（当前实现）：`skills.json` schema v3 顶层为 allowlist，仅允许 `schema_version`、`sync_mode`、`update_force`、`skill_projection`、`vendors`、`mappings`、`imports`、`targets`、`mcp_servers`、`mcp_profiles`、`mcp_targets`；v3 下未知顶层字段 fail closed。v2 保持只读迁移兼容并仅输出 observation；v2 到 v3 的迁移已按一次性、可回滚与迁移/回滚/兼容三件套验证完成。后续 schema 变更须保留只读兼容窗口与可回滚迁移合同（observe→enforce 两步落地）。
 
 ### 5.2 MCP
 

@@ -6,9 +6,8 @@
 
 | Source path | Use | Typical contents |
 |---|---|---|
-| `custom/<leaf>/` | Content authored and owned by this repository | Custom skills, capability routers, draft workflows, and local operational skills |
-| `patches/<leaf>/` | A locally maintained replacement or correction for upstream content | Same-name upstream replacements and compatibility patches |
-| `resources/<leaf>/` | A resource bridge that is copied into the generated tree but is not itself an installed skill | Prompt fragments or reviewer resources without `SKILL.md` |
+| `custom/<leaf>/` | Content authored and owned by this repository | Custom skills, capability routers, and local operational skills |
+| `patches/<leaf>/` | A locally maintained replacement or correction for upstream content | Same-name upstream replacements and compatibility patches (currently empty; former patches promoted to `custom/`) |
 
 Every non-empty leaf is projected to `agent/<leaf>` regardless of category. Leaf names must therefore be unique across `custom/`, `patches/`, `resources/`, and the legacy flat layout. Discovery fails closed when two inputs claim the same output name.
 

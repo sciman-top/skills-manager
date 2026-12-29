@@ -22,7 +22,6 @@ Review the smallest relevant change set and report evidence-backed findings befo
 - Do not invent defects from style preferences or hypothetical scale.
 - Prefer deletion and simplification over speculative abstractions.
 - Use `$security-and-hardening` only when the review contains a material security boundary.
-- Use `$performance-optimization` only when measurements or a hot path justify performance analysis.
 - Use `$verification-before-completion` before claiming a requested fix is complete.
 
 ## Output

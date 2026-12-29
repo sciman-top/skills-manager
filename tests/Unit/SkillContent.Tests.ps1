@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $repoRoot 'src/Domain/SkillMetadata.ps1')
 }
@@ -58,17 +58,17 @@ Describe 'Checked-in skill content' {
         $skill | Should -Match '(?is)Expected results come from the request or reference contract'
     }
 
-    It 'keeps patched core review and verification skills grounded in callers, baseline separation, and pipeline-safe evidence' {
-        $review = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/patches/code-review-and-quality/SKILL.md') -Raw
+    It 'keeps core review and verification skills grounded in callers, baseline separation, and pipeline-safe evidence' {
+        $review = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/custom/code-review-and-quality/SKILL.md') -Raw
         $review | Should -Match '(?i)inline'
         $review | Should -Match '(?is)verify it against reaching callers, guards, and existing tests'
         $review | Should -Match '(?is)Separate pre-existing base defects from regressions'
 
-        $debug = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/patches/systematic-debugging/SKILL.md') -Raw
+        $debug = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/custom/systematic-debugging/SKILL.md') -Raw
         $debug | Should -Match '(?is)isolate pre-existing baseline or\s+sandbox/environment failures'
         $debug | Should -Match '(?is)auth, quota, rate-limit, or\s+provider errors, stop and preserve the raw error'
 
-        $verify = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/patches/verification-before-completion/SKILL.md') -Raw
+        $verify = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/custom/verification-before-completion/SKILL.md') -Raw
         $verify | Should -Match '(?is)verify actual VCS diffs and command output'
     }
 
@@ -79,14 +79,6 @@ Describe 'Checked-in skill content' {
             $content | Should -Not -Match 'RuleEstate\.Tests\.ps1' -Because $file.FullName
             $content | Should -Not -Match 'artifacts/work/ai-session-verify' -Because $file.FullName
         }
-    }
-
-    It 'retains the explicit-use constraint for strict TDD' {
-        $metadata = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/patches/test-driven-development/agents/openai.yaml') -Raw
-        $skill = Get-Content -LiteralPath (Join-Path $repoRoot 'overrides/patches/test-driven-development/SKILL.md') -Raw
-        $metadata | Should -Match 'allow_implicit_invocation:\s*true'
-        $skill | Should -Match '(?i)user explicitly requests strict TDD'
-        $skill | Should -Match '(?i)Do not require TDD for routine implementation'
     }
 
     It 'keeps the reference guide evidence-backed and focused on recurring AI coding failures' {

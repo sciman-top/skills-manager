@@ -17,10 +17,10 @@
 
 ### 解决什么痛点？
 
-你在用 Codex、Claude Code、ZCode、Antigravity (Gemini) 或 WorkBuddy 进行日常编码时，是否遇到过：
+你在用 Codex、Claude Code、DeepSeek Harness、ZCode、Antigravity (Gemini) 或 WorkBuddy 进行日常编码时，是否遇到过：
 
 - **多端配置繁琐**：台式机配好的 Agent 技能与 MCP，换到笔记本或新电脑要手动翻目录、重新粘 JSON？
-- **多宿主标准分裂**：Codex、Claude Code、ZCode、Antigravity 和 WorkBuddy 的技能与 MCP 入口不同，每次加个工具都要配多遍？
+- **多宿主标准分裂**：Codex、Claude Code、DeepSeek Harness、ZCode、Antigravity 和 WorkBuddy 的技能与 MCP 入口不同，每次加个工具都要配多遍？
 - **上游依赖不可控**：引用的第三方开源技能悄悄发了破坏性更新，提示词突然失效，却查不到改动记录？
 - **过度包装与隐私焦虑**：想要统一管理，却不想引入沉重的常驻后台，更不想把 API Key 和账号交给第三方代理框架？
 
@@ -44,7 +44,7 @@
 
 ## 核心特性
 
-- 🎯 **一次配置，多宿主投影**：为 Codex、Claude Code、ZCode、Antigravity（Gemini）与 WorkBuddy 提供受管投影适配。投影成功不等于宿主新会话已加载或真实工作流已验收。
+- 🎯 **一次配置，多宿主投影**：为 Codex、Claude Code、DeepSeek Harness、ZCode、Antigravity（Gemini）与 WorkBuddy 提供受管投影适配。投影成功不等于宿主新会话已加载或真实工作流已验收。
 - 🔒 **版本锁定与防漂移（Lockfile）**：内置 `skills.lock.json` 精准锁定 Commit SHA，杜绝上游隐式更新引入的提示词劣化。
 - 🔌 **统一 MCP 服务与场景切换**：一条命令安装 stdio / Streamable HTTP 兼容入口的 MCP。支持 `default`、`coding`、`browser`、`database` 等场景 Profile，并同步到 `skills.json` 中已配置的目标。
 - 🔍 **目标仓能力智能审查（Audit Targets）**：一键扫描你的本地代码仓库，识别当前项目缺什么技能或 MCP，生成可审查、可预检、带回滚保障的三文件决策包。

@@ -48,21 +48,7 @@ CLI 可通过 `skills.ps1 ai-coding --template implementation` 输出任务模�
 
 全栈变更还要沿边界追踪生产者与已知消费者：API、共享 schema、序列化格式和数据库迁移必须一起核对，保留兼容的回滚入口。提交日志、截图、receipt、命令或复制的 payload 前，先去除 token、cookie、API key、个人数据和访问凭据。
 
-### 环境与凭据排障的复用方法
-
-本节依据 2026-12-18 的本机环境审计与修复复盘整理。
-
-读取宿主配置、代理状态或账号相关文件时，先在进程内按允许字段提取，再输出必要元数据。工具输出和子代理消息也属于凭据暴露面，避免先打印完整对象再脱敏。发生泄漏时只记录凭据类别、暴露范围及处置状态，通过所属产品支持的入口替换和重绑定，验证前保留未闭环状态。
-
-凭据权限修复同时检查密钥、账号库、备份和父目录继承。运行时以替换文件方式保存配置时，新文件可能重新继承宽权限，因此修改已有文件后还需检查重建路径。先保存原 DACL、核对宿主运行身份和 junction 最终目标，再收紧拥有该数据的最小目录。回滚仅恢复本次写集。ACL 检查、另一个执行身份的实际拒绝读取、既有句柄和宿主正常使用分别留证。
-
-Windows ACL 写入先在无敏感内容的临时文件验证授权主体、读写和原 DACL 恢复。用显式 `SecurityIdentifier` 构造 SID 规则，构造或解析失败立即停止，完整验证候选 DACL 后才写目标，避免把空 ACL 写入文件。父目录含宿主沙箱授权时，不直接扩大为整个宿主目录收权；文件重建后权限复现说明持久修复未完成，须定位写入方或受支持的凭据存储。
-
-配置与运行证据按实际覆盖范围解释。顶层配置、当前 provider 覆盖、休眠对象和进程内有效策略分别核对。文件哈希稳定只证明文件没有变化，端口监听只证明服务存在，WebSocket 握手成功只证明连接建立；请求数、命令鉴权和真实上游路径各自验证。HTTP 错误按接口与结构化语义归因，排除时间戳、行号和零失败计数误报。
-
-某项操作因权限或外部依赖失败后，继续完成不依赖它的授权工作。收口逐项记录已完成证明、尚可推进的验证和具体阻塞条件。缺少已确认的管理入口时保留现场，通过现有帮助或公开资料确认归属。只有剩余项均已闭环，或已明确说明无法继续的依赖，才结束当前执行阶段。
-
-用户或其他代理完成外部修改后，按原写集逐项读取当前状态验收，不从“命令已执行”推断同批其他动作成功。时间源配置、NTP 样本可达及估算偏差、系统时间服务的成功同步记录是不同证据；一次超时不能证明严重时差。设置已有成功运行证据后复用结果，不重复改时间源或重启服务。
+> 注：跨仓环境/凭据 ACL 排障与 Windows 工具链坑点已归口个人知识库 `D:\CODE\personal-wiki`，本文只保留通用编码工作流。
 
 ## 3. 常见失效模式与防线
 
@@ -109,7 +95,7 @@ Windows ACL 写入先在无敏感内容的临时文件验证授权主体、读�
 - 项目契约：根 `AGENTS.md`（5 节，约 45 行），只写仓库事实、不变量与门禁入口。
 - 冻结面：PRD §3.1 为唯一清单，AGENTS.md 只指向它。
 - 生成物：`build.ps1 -Check` 与 CI `-CheckGenerated`；hook 只是辅助，Bash 写入不受 hook 覆盖，最终裁决是 CI。
-- 守卫脚本：`scripts/guard-generated.ps1`（两个宿主共用同一副本）与 `scripts/guard-stop-verification.ps1`，覆盖范围与限制见 [宿主 Hook 强制面](../runbooks/agent-hook-enforcement.md)。
+- 守卫脚本：`scripts/guard-generated.ps1`（两个宿主共用同一副本），覆盖范围与限制见 [宿主 Hook 强制面](../runbooks/agent-hook-enforcement.md)。
 - 门禁：`scripts/quality/run-local-quality-gates.ps1`，选档以 `resolve-gate-profile.ps1` 为准。
 - 全局规则宿主：六份（9.93 起新增 dsh）。dsh 只投影 `~/.dsh/AGENTS.md`，共享槽 `~/.agents/AGENTS.md` 保持空缺；技能面仍五宿主共享 `~/.agents/skills`，dsh 天然流入。真源见 `rules/global/README.md` 与 `rules/global/platforms/dsh.md`。
 - 已知缺口：守卫当前只接线 Codex 与 Claude Code。ZCode 与 Antigravity 支持 hooks 但未接这两个守卫，dsh 没有 hooks 机制，WorkBuddy 的 hooks 能力未核实；这些宿主上的最终裁决是 pre-commit 与 CI。ZCode 的接线留给真实事故触发：出现一次 ZCode 会话手改生成物、绕过 pre-commit 并漏到 CI 之后，再把同一 `scripts/guard-generated.ps1` 接到 `<repo>/.zcode/config.json`。PR 模板的准入三问与 Removed 行不做机器校验，CI 只校验新增文件对应的 `new-surface` 标签。
