@@ -6,7 +6,6 @@
 - Claude Desktop Code tab 与 Claude Code CLI 共用本机 `~/.claude/CLAUDE.md`；普通 Chat、Cowork 与 Web/Cloud profile 独立于本机用户文件。`--bare` / `--safe-mode` 跳过普通 customization，不作规则已加载证据。
 ### B.2 诊断与强制
 - 最小诊断：`claude --version` / `--help`、`/context`、`/memory`、`/status`、`/permissions`、`/hooks`、`InstructionsLoaded`；终端 `claude doctor` 只读，交互 `/doctor` 可能修复，勿混用。
-- 冷技能路由承载面（A.3）：父任务或 Claude 原生 Agent 执行，本仓不写 `~/.claude/agents` 或指定代理名。
 - `CLAUDE.md` 不是权限配置；敏感文件阻断、工具限制与 hooks 放 `.claude/settings.json` 或 CI。native Windows 不支持内建 Bash sandbox，按 `platform_na` 留痕并以 permissions/`PreToolUse`/CI 补位。
 - 终端命令默认用内置 `Bash`/`PowerShell` 工具；Desktop 终端面板 `run_in_terminal` 逐条弹窗且 bypass 不豁免，仅用户要求时使用。bypass permissions 不提供 prompt-injection 防护。
 ### B.3 回退

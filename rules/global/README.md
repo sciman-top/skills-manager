@@ -33,7 +33,7 @@ pwsh -NoProfile -File tests/run.ps1 -TestPath tests/Unit/GlobalRuleProjection.Te
 
 ### 宿主边界
 
-执行面沿用宿主原生选择：规则只声明冷发现、读取授权与依赖闭包，不固定子代理、模型、effort 或执行合同，也不写宿主的 `agents` 目录。项目侧代理桥接与执行许可已退休；文件投影、新会话加载和自然流量验收仍须分别记录。
+执行面沿用宿主原生选择：规则不固定子代理、模型、effort 或执行合同，也不写宿主的 `agents` 目录。冷技能路由（`capability-router`）与项目侧代理桥接均已退休；文件投影、新会话加载和自然流量验收仍须分别记录。
 
 项目根 `AGENTS.md` 由每个仓库独立维护：Claude 用 `CLAUDE.md` 的 `@AGENTS.md` 承接，Antigravity 原生读取 `AGENTS.md`（禁止保留 `.agents/rules/00-project.md` 副本）。各宿主的详细加载链与限制均以 `platforms/<host>.md` 为唯一真源，本节不复述。
 

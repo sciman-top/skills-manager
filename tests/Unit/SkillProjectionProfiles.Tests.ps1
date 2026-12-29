@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $repoRoot 'skills.ps1')
 
@@ -97,7 +97,6 @@ Describe 'Skill projection profiles' {
         $lfBytes | Should -BeLessOrEqual 8000
         $text | Should -Match 'Never let a skill invent a new gate'
         $text | Should -Match 'Strict TDD, coverage'
-        $text | Should -Match 'capability-router'
     }
 
     It 'accepts the profile-only projection shape at the CLI config contract' {

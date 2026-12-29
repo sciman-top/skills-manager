@@ -50,36 +50,16 @@ Describe 'Checked-in rule content' {
         $legacyNote[0].message | Should -Match 'not evidence of the current Antigravity hard limit or the running host version'
     }
 
-    It 'retains the cold-routing execution and observation boundaries' {
-        # The host-owned execution boundary and the no-bypass rule live once in the
-        # shared A section; each host file only declares its own carrier
-        # surface, so the wording is asserted on the source of truth.
+    It 'keeps user-global rules free of retired cold-routing contracts and private skill names' {
         $common = [IO.File]::ReadAllText((Join-Path $repoRoot 'rules/global/common.md'))
-        foreach ($contract in @('只授权读取闭包，不授权执行', '宿主按当前请求与规则选择', 'AI 子代理不代替人工决定', '禁止通过搜索 vendor/import/agent', 'transport_ok', 'router_not_run')) {
-            $common | Should -Match ([regex]::Escape($contract))
-        }
-        foreach ($retired in @('execution_contract', 'one_shot', 'multi_turn_user_decision', 'parent_user_input', 'host_admission_required', '等待同一 child')) {
+        foreach ($retired in @('execution_contract', 'one_shot', 'multi_turn_user_decision', 'parent_user_input', 'host_admission_required', '等待同一 child', '冷技能路由合同', 'capability-router', 'cold-capability-runner', 'design-griller')) {
             $common | Should -Not -Match ([regex]::Escape($retired))
         }
         foreach ($path in @('rules/global/codex/AGENTS.md', 'rules/global/claude/CLAUDE.md', 'rules/global/zcode/AGENTS.md', 'rules/global/dsh/AGENTS.md')) {
             $text = [IO.File]::ReadAllText((Join-Path $repoRoot $path))
-            # Each host file must point at the shared contract instead of
-            # restating it, and must not drift back into a private restatement.
-            $text | Should -Match 'A\.3'
-            $text | Should -Match '承载面'
-            $text | Should -Match '本仓不写[^\n]*agents|本仓不写代理配置|本仓不指定代理'
-            foreach ($retired in @('execution_contract', 'one_shot', 'multi_turn_user_decision', 'parent_user_input', 'host_admission_required', '等待同一 child')) {
+            foreach ($retired in @('execution_contract', 'one_shot', 'multi_turn_user_decision', 'parent_user_input', 'host_admission_required', '等待同一 child', '冷技能路由承载面', 'capability-router', 'cold-capability-runner', 'design-griller')) {
                 $text | Should -Not -Match ([regex]::Escape($retired))
             }
-            # User-global 规则不得写死仓库私有的技能实现名；它只描述宿主中立的语义。
-            foreach ($privateName in @('capability-router', 'cold-capability-runner', 'design-griller')) {
-                $text | Should -Not -Match ([regex]::Escape($privateName))
-            }
-        }
-        # The native carrier names belong to the host files that actually own
-        # them, never to the shared section.
-        foreach ($privateName in @('capability-router', 'cold-capability-runner', 'design-griller')) {
-            $common | Should -Not -Match ([regex]::Escape($privateName))
         }
         $antigravity = [IO.File]::ReadAllText((Join-Path $repoRoot 'rules/global/antigravity/GEMINI.md'))
         $antigravity | Should -Match 'Antigravity 平台差异'

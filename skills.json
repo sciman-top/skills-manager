@@ -14,7 +14,6 @@
         "core-lean": {
           "include": [
             "ai-coding-workflow",
-            "capability-router",
             "code-review-and-quality",
             "custom-powershell-windows-automation",
             "personal-wiki",
@@ -26,7 +25,6 @@
         "core-ops": {
           "include": [
             "ai-coding-workflow",
-            "capability-router",
             "code-review-and-quality",
             "custom-powershell-windows-automation",
             "personal-wiki",
@@ -192,7 +190,6 @@
           "pptx"
         ],
         "skill-management": [
-          "capability-router",
           "skill-creator"
         ]
       }

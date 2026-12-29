@@ -227,9 +227,9 @@ Describe "Doctor Enhancements" {
         It "accepts junction-form skills with reachable targets" {
             $hostRoot = Join-Path $TestDrive 'host-ok\skills'
             New-Item -ItemType Directory -Force -Path $hostRoot | Out-Null
-            New-Item -ItemType Junction -Path (Join-Path $hostRoot 'capability-router') -Value (Join-Path $Root 'agent\capability-router') | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $hostRoot 'ai-coding-workflow') -Value (Join-Path $Root 'agent\ai-coding-workflow') | Out-Null
 
-            $result = Test-DoctorColdSkillForm -HostRoot $hostRoot -ExpectedSkillNames @('capability-router')
+            $result = Test-DoctorColdSkillForm -HostRoot $hostRoot -ExpectedSkillNames @('ai-coding-workflow')
 
             $result.ok | Should -BeTrue
             $result.warnings | Should -BeNullOrEmpty
