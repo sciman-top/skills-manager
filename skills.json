@@ -17,6 +17,7 @@
             "capability-router",
             "code-review-and-quality",
             "custom-powershell-windows-automation",
+            "personal-wiki",
             "systematic-debugging",
             "verification-before-completion"
           ],
@@ -28,6 +29,7 @@
             "capability-router",
             "code-review-and-quality",
             "custom-powershell-windows-automation",
+            "personal-wiki",
             "research",
             "sandbox-slow-test-diagnosis",
             "systematic-debugging",
@@ -41,6 +43,7 @@
             "capability-router",
             "code-review-and-quality",
             "context-engineering",
+            "personal-wiki",
             "systematic-debugging",
             "verification-before-completion"
           ],
@@ -52,6 +55,7 @@
             "capability-router",
             "code-review-and-quality",
             "context-engineering",
+            "personal-wiki",
             "systematic-debugging",
             "verification-before-completion"
           ],
@@ -136,7 +140,8 @@
           "documentation-and-adrs",
           "domain-modeling",
           "draft-spec",
-          "idea-refine"
+          "idea-refine",
+          "personal-wiki"
         ],
         "content": [
           "docx",
@@ -161,6 +166,7 @@
           "test-driven-development"
         ],
         "general": [
+          "personal-wiki",
           "systematic-debugging",
           "verification-before-completion"
         ],
