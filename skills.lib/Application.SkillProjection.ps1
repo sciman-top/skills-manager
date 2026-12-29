@@ -592,27 +592,6 @@ function Get-SkillProjectionHostRootDeclarations($Config) {
     return @($declarations.ToArray())
 }
 
-function Get-SkillProjectionColdMembershipNames($ProjectionConfig) {
-    # Cold discovery can surface any discovery-catalog domain member.  A host
-    # profile that omits one produces a candidate the router validates from the
-    # repository but the host cannot load, so membership is an additive include.
-    $catalog = Get-OperationObjectProperty $ProjectionConfig 'discovery_catalog'
-    if ($null -eq $catalog) { return @() }
-    $memberships = Get-OperationObjectProperty $catalog 'domain_memberships'
-    if ($null -eq $memberships) { return @() }
-    $names = [Collections.Generic.List[string]]::new()
-    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $propertyNames = if ($memberships -is [System.Collections.IDictionary]) { @($memberships.Keys) } else { @($memberships.PSObject.Properties | ForEach-Object { $_.Name }) }
-    foreach ($domainName in @($propertyNames)) {
-        $values = if ($memberships -is [System.Collections.IDictionary]) { $memberships[$domainName] } else { Get-OperationObjectProperty $memberships ([string]$domainName) }
-        foreach ($value in @($values)) {
-            $name = ([string]$value).Trim().ToLowerInvariant()
-            if (-not [string]::IsNullOrWhiteSpace($name) -and $seen.Add($name)) { $names.Add($name) | Out-Null }
-        }
-    }
-    return @($names.ToArray() | Sort-Object)
-}
-
 function Resolve-SkillProjectionSelection {
     param(
         [Parameter(Mandatory = $true)]$ProjectionConfig,

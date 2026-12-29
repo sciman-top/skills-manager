@@ -71,15 +71,6 @@
       "commit": "49f948faa9258a0c61caceaf225e179651397431"
     },
     {
-      "name": "mcp-cli",
-      "mode": "manual",
-      "repo": "https://github.com/github/awesome-copilot.git",
-      "ref": "main",
-      "skill": "skills\\mcp-cli",
-      "sparse": true,
-      "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74"
-    },
-    {
       "name": "microsoft-code-reference",
       "mode": "manual",
       "repo": "https://github.com/MicrosoftDocs/mcp.git",

@@ -97,8 +97,8 @@ CLI 可通过 `skills.ps1 ai-coding --template implementation` 输出任务模�
 - 生成物：`build.ps1 -Check` 与 CI `-CheckGenerated`；hook 只是辅助，Bash 写入不受 hook 覆盖，最终裁决是 CI。
 - 守卫脚本：`scripts/guard-generated.ps1`（两个宿主共用同一副本），覆盖范围与限制见 [宿主 Hook 强制面](../runbooks/agent-hook-enforcement.md)。
 - 门禁：`scripts/quality/run-local-quality-gates.ps1`，选档以 `resolve-gate-profile.ps1` 为准。
-- 全局规则宿主：六份（9.93 起新增 dsh）。dsh 只投影 `~/.dsh/AGENTS.md`，共享槽 `~/.agents/AGENTS.md` 保持空缺；技能面仍五宿主共享 `~/.agents/skills`，dsh 天然流入。真源见 `rules/global/README.md` 与 `rules/global/platforms/dsh.md`。
-- 已知缺口：守卫当前只接线 Codex 与 Claude Code。ZCode 与 Antigravity 支持 hooks 但未接这两个守卫，dsh 没有 hooks 机制，WorkBuddy 的 hooks 能力未核实；这些宿主上的最终裁决是 pre-commit 与 CI。ZCode 的接线留给真实事故触发：出现一次 ZCode 会话手改生成物、绕过 pre-commit 并漏到 CI 之后，再把同一 `scripts/guard-generated.ps1` 接到 `<repo>/.zcode/config.json`。PR 模板的准入三问与 Removed 行不做机器校验，CI 只校验新增文件对应的 `new-surface` 标签。
+- 全局规则宿主：六份（9.93 起新增 dsh）。dsh 只投影 `~/.dsh/AGENTS.md`，共享槽 `~/.agents/AGENTS.md` 保持空缺；技能面由 Codex、ZCode、dsh 三宿主共享 `~/.agents/skills`，其余三宿主使用各自受管目录。真源见 `rules/global/README.md` 与 `rules/global/platforms/dsh.md`。
+- 已知缺口：守卫当前只接线 Codex 与 Claude Code。ZCode 与 Antigravity 支持 hooks 但未接该守卫，dsh 没有 hooks 机制，WorkBuddy 的 hooks 能力未核实；这些宿主上的最终裁决是 pre-commit 与 CI。ZCode 的接线留给真实事故触发：出现一次 ZCode 会话手改生成物、绕过 pre-commit 并漏到 CI 之后，再把同一 `scripts/guard-generated.ps1` 接到 `<repo>/.zcode/config.json`。PR 模板的准入三问与 Removed 行不做机器校验，CI 只校验新增文件对应的 `new-surface` 标签。
 
 ## 7. 依据
 
