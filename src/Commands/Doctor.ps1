@@ -1,4 +1,4 @@
-function Get-DoctorGitVersion {
+﻿function Get-DoctorGitVersion {
     # doctor 是只读诊断：统一走直连 git 探针，不经 Invoke-GitCapture 的 Log 落盘宿主日志。
     $gitOut = & git version 2>$null
     if ($LASTEXITCODE -ne 0 -or $null -eq $gitOut) { throw "git version failed" }
@@ -334,14 +334,16 @@ function Test-DoctorColdCatalogHealth {
         return $result
     }
     $neutralCatalog = if ([string]::IsNullOrWhiteSpace($NeutralCatalogPath)) { Join-Path $ManagedSourceRoot '.skills-manager\catalog.json' } else { $NeutralCatalogPath }
-    $routerMirror = if ([string]::IsNullOrWhiteSpace($RouterCatalogMirrorPath)) { Join-Path $ManagedSourceRoot 'capability-router\catalog.json' } else { $RouterCatalogMirrorPath }
+    $routerDir = Join-Path $ManagedSourceRoot 'capability-router'
+    $routerMirror = if ([string]::IsNullOrWhiteSpace($RouterCatalogMirrorPath)) { Join-Path $routerDir 'catalog.json' } else { $RouterCatalogMirrorPath }
+    $checkMirror = (-not [string]::IsNullOrWhiteSpace($RouterCatalogMirrorPath)) -or (Test-Path -LiteralPath $routerDir -PathType Container)
     $neutralExists = Test-Path -LiteralPath $neutralCatalog -PathType Leaf
-    $mirrorExists = Test-Path -LiteralPath $routerMirror -PathType Leaf
+    $mirrorExists = $checkMirror -and (Test-Path -LiteralPath $routerMirror -PathType Leaf)
     if (-not $neutralExists) {
         $result.warnings += ("cold_discovery: 中性 catalog 缺失: {0}" -f $neutralCatalog)
         $result.ok = $false
     }
-    if (-not $mirrorExists) {
+    if ($checkMirror -and -not $mirrorExists) {
         $result.warnings += ("cold_discovery: router 内 catalog 镜像缺失: {0}" -f $routerMirror)
         $result.ok = $false
     }

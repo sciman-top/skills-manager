@@ -115,8 +115,7 @@ Choose tools and executors by task fit; do not impose a fixed model pipeline.
 Verify help and schema when capability affects the task.
 Keep one executor. Delegate only with explicit authorization, disjoint
 write sets, independent proof and net benefit.
-Use visible skills; `capability-router` is only a bounded fallback for missing
-named/required skills. Never cascade every workflow skill.
+Use visible skills and native host capabilities; never cascade every workflow skill.
 
 Review with fresh context when risk/uncertainty warrants it: correctness,
 regression, security, compatibility and stated requirements only.
