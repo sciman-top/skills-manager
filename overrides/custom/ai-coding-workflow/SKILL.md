@@ -135,6 +135,9 @@ For long tasks, compaction or handoff, keep a compact decision log (contract,
 decisions, changed paths, valid proof, open risks and next step) and recheck
 mutable repository state against source before continuing.
 Put durable non-obvious facts in `AGENTS.md`, reusable procedures in narrow
-skills, and non-negotiable invariants in hooks, scripts or CI.
+skills, and non-negotiable invariants in hooks, scripts or CI. Route verified
+cross-repo pitfalls and ADRs to the `personal-wiki` knowledge base (propose it
+at closeout; use its L4 `raw/` capture when there is no time to compile) and
+query it before debugging recurring environment or toolchain errors.
 Green checks prove only the behavior they exercise: before done, report what
 changed, verification, implicit decisions, unverified acceptance and rollback.

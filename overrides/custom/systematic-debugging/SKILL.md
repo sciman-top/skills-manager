@@ -16,6 +16,11 @@ smallest change that removes that cause.
    `auth/quota/rate-limit/provider`, `code`): on auth, quota, rate-limit, or
    provider errors, stop and preserve the raw error instead of editing code,
    looping retries, or mutating auth.
+   Before forming a cause for an environment, toolchain or cross-repo symptom
+   (encoding, paths, git, CI, Office/COM, AI providers), search the
+   `personal-wiki` knowledge base once (`qmd search "<error term>" -c
+   personal-wiki`, or `rg` when `qmd` is absent). Hits are leads to verify
+   against the live run, not the cause by itself.
 3. Read the failing path and its immediate inputs before proposing a fix.
 4. Form one falsifiable cause at a time and use the cheapest discriminating
    evidence. Do not launch broad audits, full suites, or external research

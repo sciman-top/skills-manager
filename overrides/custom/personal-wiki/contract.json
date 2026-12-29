@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "description": "Cross-repo contract between personal-wiki (data plane) and the personal-wiki skill in skills-manager (control plane). Bump version on any breaking change and re-snapshot the file into the skill package.",
+  "scripts": [
+    "build-index.ps1",
+    "capture-raw.ps1",
+    "lint-wiki.ps1",
+    "open-gc-issue.ps1",
+    "reindex-wiki.ps1",
+    "test-lint.ps1"
+  ],
+  "frontmatter": {
+    "required_active": ["id", "title", "summary", "status", "verified_at", "scope", "sources"],
+    "required_archived": ["id", "title", "status", "verified_at", "scope"],
+    "optional": ["applies_to", "keywords", "supersedes"],
+    "list_fields": ["applies_to", "keywords", "scope", "sources", "supersedes"],
+    "statuses": ["active", "deprecated", "archived"]
+  },
+  "layers": {
+    "topics": "topics/",
+    "decisions": "decisions/",
+    "archive": "archive/",
+    "raw": "raw/"
+  }
+}
