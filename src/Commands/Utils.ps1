@@ -1,4 +1,4 @@
-function 打开配置 {
+﻿function 打开配置 {
     Need (Test-Path $CfgPath) "缺少配置文件：$CfgPath"
     if (Get-Command code -ErrorAction SilentlyContinue) {
         Invoke-StartProcess "code" "`"$CfgPath`""
@@ -272,7 +272,6 @@ MCP：
   - sync_mode：Windows 优先 link（junction），受限环境用 sync
 
 MCP/门禁环境变量：
-  - SKILLS_MCP_VERIFY_GEMINI_CLI=1|true|yes|on：启用 Gemini CLI 实机校验（默认关闭）
   - SKILLS_MCP_VERIFY_LIST_TIMEOUT_SECONDS：统一设置 mcp list 校验超时（秒）
   - SKILLS_MCP_VERIFY_LIST_TIMEOUT_SECONDS_<CLI>：按 CLI 覆盖校验超时（秒）
   - SKILLS_MCP_NATIVE_TIMEOUT_SECONDS：原生 claude mcp add/remove 超时（秒）
