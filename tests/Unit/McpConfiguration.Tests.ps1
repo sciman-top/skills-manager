@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $repoRoot 'skills.ps1')
 }
@@ -1418,10 +1418,10 @@ args = ["/c", "echo", "stale"]
                     error = "timeout_after_5s"
                 }
             } -ParameterFilter {
-                $command -eq "gemini" -and $timeoutSeconds -eq 5
+                $command -eq "codex" -and $timeoutSeconds -eq 5
             }
 
-            $result = Invoke-ExternalCommandCapture "gemini" @("mcp", "list") 5
+            $result = Invoke-ExternalCommandCapture "codex" @("mcp", "list") 5
             $result.timed_out | Should -Be $true
             $result.exit_code | Should -Be 124
             $result.error | Should -Be "timeout_after_5s"
@@ -1542,104 +1542,6 @@ exit 3
             $invocation.file | Should -Be "C:\tools\demo.exe"
             @($invocation.args).Count | Should -Be 1
             $invocation.args[0] | Should -Be "arg1"
-        }
-
-        It "Skips gemini CLI verification by default" {
-            $result = Test-CliMcpServerReady "gemini" @("context7")
-            $result.ok | Should -Be $true
-            $result.reason | Should -Be "gemini_cli_verification_skipped"
-            @($result.missing).Count | Should -Be 0
-        }
-
-        It "Falls back to config-state success when gemini CLI is missing in forced verification mode" {
-            $old = [System.Environment]::GetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI")
-            try {
-                [System.Environment]::SetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI", "1")
-                Mock Get-Command { $null } -ParameterFilter { $Name -eq "gemini" }
-
-                $result = Test-CliMcpServerReady "gemini" @("context7")
-                $result.ok | Should -Be $true
-                $result.reason | Should -Be "gemini_cli_not_found_fallback"
-                @($result.missing).Count | Should -Be 0
-            }
-            finally {
-                [System.Environment]::SetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI", $old)
-            }
-        }
-
-        It "Falls back to config-state success when gemini mcp list times out in forced verification mode" {
-            $old = [System.Environment]::GetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI")
-            try {
-                [System.Environment]::SetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI", "1")
-                Mock Get-Command { [pscustomobject]@{ Name = "gemini" } } -ParameterFilter { $Name -eq "gemini" }
-                Mock Get-McpListVerifyTimeoutSeconds { 7 } -ParameterFilter { $cli -eq "gemini" }
-                Mock Invoke-ExternalCommandCapture {
-                    [pscustomobject]@{
-                        command = "gemini"
-                        args = @("mcp", "list")
-                        exit_code = 124
-                        timed_out = $true
-                        error = "timeout_after_7s"
-                        output = @()
-                    }
-                } -ParameterFilter { $command -eq "gemini" }
-
-                $result = Test-CliMcpServerReady "gemini" @("context7")
-                $result.ok | Should -Be $true
-                $result.reason | Should -Be "gemini_cli_timeout_fallback_7s"
-                @($result.missing).Count | Should -Be 0
-            }
-            finally {
-                [System.Environment]::SetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI", $old)
-            }
-        }
-
-        It "Hydrates gemini GitHub token from user scope during live verification when process env is stale" {
-            $oldVerify = [System.Environment]::GetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI")
-            $oldProcessGithub = $env:GITHUB_PERSONAL_ACCESS_TOKEN
-            $expectedWorkingDir = [Environment]::GetFolderPath("UserProfile")
-            try {
-                [System.Environment]::SetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI", "1")
-                Remove-Item Env:\GITHUB_PERSONAL_ACCESS_TOKEN -ErrorAction SilentlyContinue
-                Mock Get-McpUserEnvironmentVariable { "gho_user_scope_token" } -ParameterFilter { $name -eq "GITHUB_PERSONAL_ACCESS_TOKEN" }
-                Mock Get-Command { [pscustomobject]@{ Name = "gemini" } } -ParameterFilter { $Name -eq "gemini" }
-                Mock Get-McpListVerifyTimeoutSeconds { 9 } -ParameterFilter { $cli -eq "gemini" }
-                Mock Invoke-ExternalCommandCapture {
-                    [pscustomobject]@{
-                        command = "gemini"
-                        args = @("mcp", "list")
-                        exit_code = 0
-                        timed_out = $false
-                        error = ""
-                        output = @("✓ github: https://api.githubcopilot.com/mcp/ (http) - Connected")
-                    }
-                } -ParameterFilter {
-                    $command -eq "gemini" -and
-                    $timeoutSeconds -eq 9 -and
-                    $EnvironmentOverrides -ne $null -and
-                    $EnvironmentOverrides["GITHUB_PERSONAL_ACCESS_TOKEN"] -eq "gho_user_scope_token" -and
-                    $workingDir -eq $expectedWorkingDir
-                }
-
-                $result = Test-CliMcpServerReady "gemini" @("github")
-                $result.ok | Should -Be $true
-                $result.reason | Should -Be "ok"
-                Should -Invoke Invoke-ExternalCommandCapture -Times 1 -Scope It -ParameterFilter {
-                    $command -eq "gemini" -and
-                    $EnvironmentOverrides -ne $null -and
-                    $EnvironmentOverrides["GITHUB_PERSONAL_ACCESS_TOKEN"] -eq "gho_user_scope_token" -and
-                    $workingDir -eq $expectedWorkingDir
-                }
-            }
-            finally {
-                [System.Environment]::SetEnvironmentVariable("SKILLS_MCP_VERIFY_GEMINI_CLI", $oldVerify)
-                if ([string]::IsNullOrWhiteSpace($oldProcessGithub)) {
-                    Remove-Item Env:\GITHUB_PERSONAL_ACCESS_TOKEN -ErrorAction SilentlyContinue
-                }
-                else {
-                    $env:GITHUB_PERSONAL_ACCESS_TOKEN = $oldProcessGithub
-                }
-            }
         }
 
         It "Uses config-state verification by default without invoking live CLI list" {

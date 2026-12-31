@@ -14,7 +14,6 @@ function Should-VerifyLiveMcpCli() {
 function Get-McpListVerifyTimeoutSeconds([string]$cli) {
     $cliName = if ([string]::IsNullOrWhiteSpace($cli)) { "" } else { [string]$cli.Trim().ToLowerInvariant() }
     $defaultSeconds = switch ($cliName) {
-        "gemini" { 18 }
         "claude" { 45 }
         "codex" { 45 }
         default { 30 }
@@ -26,10 +25,6 @@ function Get-McpListVerifyTimeoutSeconds([string]$cli) {
     return (Resolve-TimeoutSecondsFromEnv $perCliVar $globalTimeout 1 600)
 }
 
-function Should-VerifyGeminiCli() {
-    return (Test-EnvFlagEnabled "SKILLS_MCP_VERIFY_GEMINI_CLI")
-}
-
 function Get-NativeMcpCommandTimeoutSeconds() {
     return (Resolve-TimeoutSecondsFromEnv "SKILLS_MCP_NATIVE_TIMEOUT_SECONDS" 30 1 600)
 }
@@ -39,7 +34,6 @@ function Get-McpCliProcessEnvOverrides([string]$cli) {
     if ([string]::IsNullOrWhiteSpace($cliName)) { return $null }
 
     $varsToHydrate = switch ($cliName) {
-        "gemini" { @("GITHUB_PERSONAL_ACCESS_TOKEN") }
         "claude" { @("GITHUB_PERSONAL_ACCESS_TOKEN") }
         "codex" { @("CODEX_GITHUB_PERSONAL_ACCESS_TOKEN") }
         default { @() }
@@ -59,20 +53,6 @@ function Get-McpCliProcessEnvOverrides([string]$cli) {
 
     if ($overrides.Count -eq 0) { return $null }
     return $overrides
-}
-
-function Get-McpCliVerificationWorkingDir([string]$cli) {
-    $cliName = if ([string]::IsNullOrWhiteSpace($cli)) { "" } else { [string]$cli.Trim().ToLowerInvariant() }
-    switch ($cliName) {
-        "gemini" {
-            $userHome = [Environment]::GetFolderPath("UserProfile")
-            if (-not [string]::IsNullOrWhiteSpace([string]$userHome) -and (Test-Path -LiteralPath $userHome)) {
-                return [string]$userHome
-            }
-            return $null
-        }
-        default { return $null }
-    }
 }
 
 function Get-McpServerNamesFromJsonText([string]$jsonText) {
@@ -152,7 +132,6 @@ function Get-McpExpectedServersByCli($roots, [string]$ClaudeUserRoot = '', [stri
     $expected = [ordered]@{
         claude = @()
         codex = @()
-        gemini = @()
     }
     $ClaudeUserRoot = Get-ClaudeUserConfigRoot $ClaudeUserRoot
     $ClaudeUserConfigPath = Get-ClaudeUserMcpConfigPath $ClaudeUserConfigPath
@@ -167,14 +146,6 @@ function Get-McpExpectedServersByCli($roots, [string]$ClaudeUserRoot = '', [stri
             continue
         }
         if ($leaf -eq ".claude") { continue }
-        if ($leaf -eq ".gemini") {
-            $settingsPath = Join-Path $root "settings.json"
-            if (Test-Path $settingsPath) {
-                $names = Get-McpServerNamesFromJsonText (Get-ContentUtf8 $settingsPath)
-                if ($names.Count -gt 0) { $expected.gemini += $names }
-            }
-            continue
-        }
         if ($leaf -eq ".codex") {
             $cfgPath = Join-Path $root "config.toml"
             if (Test-Path $cfgPath) {
@@ -185,7 +156,7 @@ function Get-McpExpectedServersByCli($roots, [string]$ClaudeUserRoot = '', [stri
         }
     }
 
-    foreach ($k in @("claude", "codex", "gemini")) {
+    foreach ($k in @("claude", "codex")) {
         $set = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($name in @($expected[$k])) {
             if ([string]::IsNullOrWhiteSpace([string]$name)) { continue }
@@ -239,7 +210,6 @@ function Test-IsNativeMcpAlreadyExistsError([string]$text, [string]$name) {
 
 function Test-CliMcpServerReady([string]$cli, [string[]]$expectedServers) {
     $cliName = if ([string]::IsNullOrWhiteSpace($cli)) { "" } else { [string]$cli.Trim().ToLowerInvariant() }
-    $isGemini = ($cliName -eq "gemini")
     if ($null -eq $expectedServers -or $expectedServers.Count -eq 0) {
         return [pscustomobject]@{
             cli = $cli
@@ -249,25 +219,7 @@ function Test-CliMcpServerReady([string]$cli, [string[]]$expectedServers) {
             raw = @()
         }
     }
-    if ($isGemini -and -not (Should-VerifyGeminiCli)) {
-        return [pscustomobject]@{
-            cli = $cli
-            ok = $true
-            reason = "gemini_cli_verification_skipped"
-            missing = @()
-            raw = @()
-        }
-    }
     if (-not (Get-Command $cli -ErrorAction SilentlyContinue)) {
-        if ($isGemini) {
-            return [pscustomobject]@{
-                cli = $cli
-                ok = $true
-                reason = "gemini_cli_not_found_fallback"
-                missing = @()
-                raw = @()
-            }
-        }
         return [pscustomobject]@{
             cli = $cli
             ok = $false
@@ -279,19 +231,9 @@ function Test-CliMcpServerReady([string]$cli, [string[]]$expectedServers) {
 
     $listTimeoutSeconds = Get-McpListVerifyTimeoutSeconds $cli
     $envOverrides = Get-McpCliProcessEnvOverrides $cliName
-    $listWorkingDir = Get-McpCliVerificationWorkingDir $cliName
-    $result = Invoke-ExternalCommandCapture -command $cli -args @("mcp", "list") -timeoutSeconds $listTimeoutSeconds -EnvironmentOverrides $envOverrides -workingDir $listWorkingDir
+    $result = Invoke-ExternalCommandCapture -command $cli -args @("mcp", "list") -timeoutSeconds $listTimeoutSeconds -EnvironmentOverrides $envOverrides
     $raw = @($result.output | ForEach-Object { Remove-AnsiEscapeSequences ([string]$_) })
     if ($result.timed_out) {
-        if ($isGemini) {
-            return [pscustomobject]@{
-                cli = $cli
-                ok = $true
-                reason = ("gemini_cli_timeout_fallback_{0}s" -f $listTimeoutSeconds)
-                missing = @()
-                raw = $raw
-            }
-        }
         return [pscustomobject]@{
             cli = $cli
             ok = $false
@@ -321,15 +263,6 @@ function Test-CliMcpServerReady([string]$cli, [string[]]$expectedServers) {
             cli = $cli
             ok = $true
             reason = "non_interactive_tty_required_fallback"
-            missing = @()
-            raw = $raw
-        }
-    }
-    if ($trimmedJoined.Length -eq 0 -and $cli -eq "gemini") {
-        return [pscustomobject]@{
-            cli = $cli
-            ok = $true
-            reason = if ($result.exit_code -eq 0) { "ok_empty_output" } else { ("ok_empty_output_exit_{0}" -f $result.exit_code) }
             missing = @()
             raw = $raw
         }
@@ -364,13 +297,6 @@ function Test-CliMcpServerReady([string]$cli, [string[]]$expectedServers) {
             }
             continue
         }
-        if ($cli -eq "gemini") {
-            # Some Gemini CLI versions print minimal/empty table output.
-            # Fallback: when list output has no rows, verify names from settings.json already written.
-            if ($trimmedJoined.Length -eq 0) {
-                continue
-            }
-        }
     }
 
     $reason = if ($missing.Count -eq 0) {
@@ -391,8 +317,7 @@ function Verify-McpAcrossCliWithRetry($roots, [int]$maxAttempts = 6, [int]$inter
     $expected = Get-McpExpectedServersByCli $roots $ClaudeUserRoot $ClaudeUserConfigPath
     $targets = @(
         [pscustomobject]@{ cli = "claude"; names = @($expected.claude) },
-        [pscustomobject]@{ cli = "codex"; names = @($expected.codex) },
-        [pscustomobject]@{ cli = "gemini"; names = @($expected.gemini) }
+        [pscustomobject]@{ cli = "codex"; names = @($expected.codex) }
     ) | Where-Object { @($_.names).Count -gt 0 }
 
     if ($targets.Count -eq 0) {
