@@ -1,6 +1,6 @@
 # skills-manager PRD
 
-**最后更新**：2026-12-26（目标仓审查的 apply 链列入 §3.1 冻结面；CI 触发口径对齐 `ci.yml`）。
+**最后更新**：2026-12-31（记录独立 Gemini CLI 个人账号 OAuth 下线边界，不再安装启用独立 Gemini CLI）。
 
 ## 1. 产品目标
 
@@ -10,7 +10,7 @@
 
 ## 2. 用户与任务
 
-主要用户是使用 ChatGPT Desktop/Codex、Claude Code、ZCode、Antigravity、WorkBuddy 或 DeepSeek Harness（dsh）等宿主，并维护多个技能来源和 Windows 项目仓库的个人开发者；他们按任务选择当前可用的模型与宿主，不预设固定接力链。这里的 Claude 支持面是 Claude Code 的本机配置与技能投影，包括 Claude Desktop 内的 Code 会话；普通 Claude Desktop 聊天使用账号同步 skills/plugins，不由本机 `.claude` 投影管理或验收。核心任务：
+主要用户是使用 ChatGPT Desktop/Codex、Claude Code、ZCode、Antigravity、WorkBuddy 或 DeepSeek Harness（dsh）等宿主，并维护多个技能来源和 Windows 项目仓库的个人开发者；他们按任务选择当前可用的模型与宿主，不预设固定接力链。这里的 Claude 支持面是 Claude Code 的本机配置与技能投影，包括 Claude Desktop 内的 Code 会话；普通 Claude Desktop 聊天使用账号同步 skills/plugins，不由本机 `.claude` 投影管理或验收。Google 个人账号统一使用 Antigravity（App / `agy` CLI）；独立 Gemini CLI（`@google/gemini-cli`）已于 2026-12-31 实测被 Google 服务端拒绝个人账号 `Sign in with Google`（提示 `Gemini Code Assist for individuals` 已迁移至 Antigravity），本机不配 API Key / GCP，不再安装或启用独立 Gemini CLI。核心任务：
 
 1. 浏览、安装、卸载、更新和锁定技能。
 2. 管理 MCP server 清单及目标配置。
@@ -41,6 +41,7 @@
 - 独立于 Git review/source admission 之外的 skill candidate lifecycle/review/staging 控制面或第二状态数据库
 - profile reconciliation/canary/hot-switch
 - 无当前消费者的 reference candidate backlog
+- 独立 Gemini CLI（`@google/gemini-cli`）的安装、配置与启用（个人 Google 账号服务端已停用 OAuth 登录并迁移至 Antigravity；未显式改用 API Key / GCP 前禁止重新安装启用）
 - tracked task/evidence/archive 作为第二状态数据库
 
 ### 3.1 冻结面（仅真实故障修复，不新增能力）
