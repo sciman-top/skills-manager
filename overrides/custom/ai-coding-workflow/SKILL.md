@@ -117,10 +117,17 @@ Keep one executor. Delegate only with explicit authorization, disjoint
 write sets, independent proof and net benefit.
 Use visible skills and native host capabilities; never cascade every workflow skill.
 
-Review with fresh context when risk/uncertainty warrants it: correctness,
-regression, security, compatibility and stated requirements only.
+Review with fresh context when risk/uncertainty warrants it — and by default
+after any structural/cross-layer refactor (changing component mount/resource
+lifecycles, state machines, mirrored cross-layer contracts, or splitting across
+5+ files / 300+ lines) — focusing strictly on correctness, regression, security,
+compatibility and stated requirements.
 Look specifically for invented APIs or dependencies, mock-only tests, omitted
-producer/consumer contracts, broken migrations, and secrets crossing a boundary.
+producer/consumer contracts, broken migrations, secrets crossing a boundary,
+and refactor seam regressions (unintended unmount/re-init, dropped props/params
+or telemetry branches, cross-layer drift, and stale static guards/cache keys
+missing newly split files). Fix verified regressions, lock with tests, and stop
+after one convergence pass instead of looping reviews.
 Verify candidate findings against callers, guards and tests before reporting,
 and separate pre-existing defects from new regressions.
 `Report gaps, not style preferences`; allow zero findings.
