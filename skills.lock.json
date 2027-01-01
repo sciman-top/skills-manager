@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generated_at": "2026-12-25T14:48:39.5971802Z",
+  "generated_at": "2027-01-01T12:01:10.4666242Z",
   "vendors": [
     {
       "name": "agent-skills-2",
       "repo": "https://github.com/addyosmani/agent-skills.git",
       "ref": "main",
-      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08"
+      "commit": "abeb209c43eb9fff62ab078d48c16d8d11d6257c"
     },
     {
       "name": "anthropics-skills",
@@ -23,7 +23,7 @@
       "ref": "main",
       "skill": "skills\\engineering\\codebase-design",
       "sparse": true,
-      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581"
     },
     {
       "name": "data-visualization",
@@ -41,7 +41,7 @@
       "ref": "main",
       "skill": "skills\\engineering\\domain-modeling",
       "sparse": true,
-      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194"
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581"
     },
     {
       "name": "dotnet-backend-patterns",
@@ -59,7 +59,7 @@
       "ref": "master",
       "skill": "drawio-diagram-forge",
       "sparse": false,
-      "commit": "c3fb82884b84cbcc36f04b7a18136a78152748c2"
+      "commit": "bd4e5c259fe5f808ef31f1c275faa4297cc6cb8f"
     },
     {
       "name": "gh-fix-ci",
@@ -95,7 +95,7 @@
       "ref": "main",
       "skill": "skills\\windows-desktop-e2e",
       "sparse": true,
-      "commit": "88e768f5966094ce7ee163d205ce61c0a566ae31"
+      "commit": "229a81add4eb409e1f2ad102782ebcb6a29530ae"
     }
   ]
 }
