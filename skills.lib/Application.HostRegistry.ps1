@@ -4,6 +4,10 @@
 # 语义与各适配器差异留在用点建模，不在注册表内预抽象。
 # 新增/退役宿主：在此增删一条 fact，并按 CONTRIBUTING 的宿主触点地图同步
 # rules/ 源、skills.json targets 与各宿主适配器。
+# 语义说明：
+# - verified_on 为仓内宿主契约复核日期（不等同于 rules/global/platforms/*.md 顶部的官方文档/实测日期）。
+# - workbuddy 的 root_dir 默认指向国际版 .workbuddy-ai（规则面探测顺序为 .workbuddy-ai > .workbuddy > .codebuddy 并支持 peer 自动发现）；
+#   技能投影 targets 当前仅在 skills.json 登记国内版 ~/.workbuddy/skills，两版须视为独立投影根。
 
 function Get-AgentHostFacts {
     return @(

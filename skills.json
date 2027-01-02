@@ -88,7 +88,8 @@
       "fallback_purpose": "Unclassified cold skills. Do not rely on bounded implicit discovery until a narrower functional domain is assigned.",
       "side_effects": {
         "domain-modeling": "controlled_write",
-        "grilling": "read_only"
+        "grilling": "read_only",
+        "personal-wiki": "controlled_write"
       },
       "domain_memberships": {
         "browser": [
