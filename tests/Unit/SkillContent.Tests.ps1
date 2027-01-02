@@ -116,6 +116,23 @@ Describe 'Checked-in skill content' {
         $skill | Should -Match 'verified_at'
         $skill | Should -Not -Match 'updated_at'
 
+        # The frontmatter description must stay concise (<250 chars) for host discovery truncation windows.
+        $descMatch = [regex]::Match($skill, '(?ms)\A---\r?\n.*?^description:\s*(.+?)\r?\n')
+        $descMatch.Success | Should -BeTrue -Because 'personal-wiki SKILL.md must declare a frontmatter description'
+        $descMatch.Groups[1].Value.Trim().Length | Should -BeLessThan 250
+
+        # Materialized agent/personal-wiki must match overrides/custom/personal-wiki when present.
+        $agentSkillDir = Join-Path $repoRoot 'agent/personal-wiki'
+        if (Test-Path -LiteralPath $agentSkillDir -PathType Container) {
+            $normalize = { param($text) ($text -replace "`r`n", "`n").Trim() }
+            foreach ($relFile in @('SKILL.md', 'agents/openai.yaml', 'contract.json')) {
+                $srcFile = Join-Path $skillDir $relFile
+                $dstFile = Join-Path $agentSkillDir $relFile
+                Test-Path -LiteralPath $dstFile -PathType Leaf | Should -BeTrue -Because "agent/personal-wiki/$relFile must be materialized"
+                & $normalize (Get-Content -LiteralPath $dstFile -Raw) | Should -Be (& $normalize (Get-Content -LiteralPath $srcFile -Raw)) -Because "agent/personal-wiki/$relFile drifted from overrides/custom/personal-wiki/$relFile"
+            }
+        }
+
         # Where the sibling wiki checkout exists (developer machines), the snapshot must equal
         # the live contract. CI has no sibling checkout and relies on the assertions above.
         $siblingRoot = if ($env:PERSONAL_WIKI_DIR) { $env:PERSONAL_WIKI_DIR } else { 'D:\CODE\personal-wiki' }
