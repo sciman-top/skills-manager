@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     $repoRoot=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $script:Root=$repoRoot
     . (Join-Path $repoRoot 'src\Infrastructure\AtomicFile.ps1')
@@ -835,5 +835,40 @@ Describe 'Global rule CLI boundaries' {
         $planPath=Join-Path $fixture 'reports\global-rule-projection\plan.json'
         $plan=New-GlobalRuleProjectionPlan $fixture $codex $claude;$envelope=[pscustomobject]@{command='global-rules-plan';plan=$plan};Write-Utf8FileAtomic $planPath ($envelope|ConvertTo-Json -Depth 20 -Compress)
         {Invoke-GlobalRuleCommand apply @('--repo-root',$fixture,'--codex-user-root',$codex,'--claude-user-root',$claude,'--plan',$planPath,'--token',$plan.apply.required_token,'--out',$planPath)}|Should -Throw '*must differ*'
+    }
+
+    It 'validates primary token and receipt state before writing a WorkBuddy peer target' {
+        $pf=Join-Path $TestDrive 'peer-precheck-repo';$pcodex=Join-Path $TestDrive 'peer-precheck-codex';$pclaude=Join-Path $TestDrive 'peer-precheck-claude'
+        $pzcode=Join-Path $TestDrive 'peer-precheck-zcode';$pag=Join-Path $TestDrive 'peer-precheck-ag';$pdsh=Join-Path $TestDrive 'peer-precheck-dsh'
+        $primaryWb=Join-Path $TestDrive 'peer-precheck-wb-primary';$peerWb=Join-Path $TestDrive 'peer-precheck-wb-peer'
+        $null=Copy-GlobalRuleFixture $pf $pcodex $pclaude
+        New-Item -ItemType Directory -Path $pzcode,$pag,$pdsh,$primaryWb,$peerWb -Force|Out-Null
+        $planPath=Join-Path $pf 'reports\global-rule-projection\peer-plan.json'
+        $receiptPath=Join-Path $pf 'reports\global-rule-projection\peer-receipt.json'
+        $peerReceiptPath=Join-Path $pf 'reports\global-rule-projection\peer-receipt-workbuddy-peer.json'
+        $primaryPlan=New-GlobalRuleProjectionPlan $pf $pcodex $pclaude -ZCodeUserRoot $pzcode -AntigravityUserRoot $pag -WorkBuddyUserRoot $primaryWb -DshUserRoot $pdsh
+        $peerPlan=New-GlobalRuleProjectionPlan $pf $pcodex $pclaude -ZCodeUserRoot $pzcode -AntigravityUserRoot $pag -WorkBuddyUserRoot $peerWb -DshUserRoot $pdsh
+        $peerPlan|Add-Member -NotePropertyName workbuddy_role -NotePropertyValue 'peer'
+        $peerPlan|Add-Member -NotePropertyName primary_plan_hash -NotePropertyValue $primaryPlan.plan_hash
+        $peerPlan|Add-Member -NotePropertyName root_actions -NotePropertyValue ([object[]]@(Get-GlobalRuleActionManifest @($primaryPlan.actions)))
+        $envelope=[pscustomobject]@{schema_version=2;command='global-rules-plan';plan=$primaryPlan;peer_plan=$peerPlan}
+        Write-Utf8FileAtomic $planPath ($envelope|ConvertTo-Json -Depth 30 -Compress)
+        $baseArgs=@('--repo-root',$pf,'--codex-user-root',$pcodex,'--claude-user-root',$pclaude,'--zcode-user-root',$pzcode,'--antigravity-user-root',$pag,'--workbuddy-user-root',$primaryWb,'--dsh-user-root',$pdsh,'--plan',$planPath,'--out',$receiptPath)
+
+        # Bad token must fail before touching peer target or peer receipt.
+        {Invoke-GlobalRuleCommand apply ($baseArgs+@('--token','WRONG-TOKEN'))}|Should -Throw '*token does not match*'
+        Test-Path -LiteralPath (Join-Path $peerWb 'CODEBUDDY.md')|Should -BeFalse
+        Test-Path -LiteralPath $peerReceiptPath|Should -BeFalse
+
+        # Missing receipt with --resume must fail before touching peer target or peer receipt.
+        {Invoke-GlobalRuleCommand apply ($baseArgs+@('--token',$primaryPlan.apply.required_token,'--resume'))}|Should -Throw '*resume requires an existing receipt*'
+        Test-Path -LiteralPath (Join-Path $peerWb 'CODEBUDDY.md')|Should -BeFalse
+        Test-Path -LiteralPath $peerReceiptPath|Should -BeFalse
+
+        # Pre-existing receipt without --resume must fail before touching peer target or peer receipt.
+        Write-Utf8FileAtomic $receiptPath '{}'
+        {Invoke-GlobalRuleCommand apply ($baseArgs+@('--token',$primaryPlan.apply.required_token))}|Should -Throw '*receipt already exists*'
+        Test-Path -LiteralPath (Join-Path $peerWb 'CODEBUDDY.md')|Should -BeFalse
+        Test-Path -LiteralPath $peerReceiptPath|Should -BeFalse
     }
 }
