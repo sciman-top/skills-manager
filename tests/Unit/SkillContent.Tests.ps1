@@ -117,14 +117,14 @@ Describe 'Checked-in skill content' {
         $skill | Should -Not -Match 'updated_at'
 
         # The frontmatter description must stay concise (<250 chars) for host discovery truncation windows.
-        $descMatch = [regex]::Match($skill, '(?ms)\A---\r?\n.*?^description:\s*(.+?)\r?\n')
-        $descMatch.Success | Should -BeTrue -Because 'personal-wiki SKILL.md must declare a frontmatter description'
-        $descMatch.Groups[1].Value.Trim().Length | Should -BeLessThan 250
+        $meta = Read-SkillMetadata -Path (Join-Path $skillDir 'SKILL.md')
+        [string]::IsNullOrWhiteSpace($meta.description) | Should -BeFalse -Because 'personal-wiki SKILL.md must declare a frontmatter description'
+        $meta.description.Trim().Length | Should -BeLessThan 250
 
         # Materialized agent/personal-wiki must match overrides/custom/personal-wiki when present.
         $agentSkillDir = Join-Path $repoRoot 'agent/personal-wiki'
         if (Test-Path -LiteralPath $agentSkillDir -PathType Container) {
-            $normalize = { param($text) ($text -replace "`r`n", "`n").Trim() }
+            $normalize = { param($text) ([string]$text -replace "`r`n", "`n").Trim() }
             foreach ($relFile in @('SKILL.md', 'agents/openai.yaml', 'contract.json')) {
                 $srcFile = Join-Path $skillDir $relFile
                 $dstFile = Join-Path $agentSkillDir $relFile
