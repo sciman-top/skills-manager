@@ -260,14 +260,15 @@ function Invoke-GlobalRuleCommand([ValidateSet('check','plan','apply','rollback'
             # A peer landing gets a complete plan-specific receipt. The peer
             # plan's snapshot authenticates the primary binding while its plan
             # actions name the peer target, allowing a peer-only rollback.
-            $primaryApplyBinding=Test-GlobalRulePlanBinding $plan $plan.repo_root $plan.codex_user_root $plan.claude_user_root -ZCodeUserRoot $plan.zcode_user_root -AntigravityUserRoot $plan.antigravity_user_root -WorkBuddyUserRoot $plan.workbuddy_user_root -DshUserRoot $plan.dsh_user_root
+            $primaryApplyBinding=Test-GlobalRulePlanBinding $plan $plan.repo_root $plan.codex_user_root $plan.claude_user_root -ZCodeUserRoot $plan.zcode_user_root -AntigravityUserRoot $plan.antigravity_user_root -WorkBuddyUserRoot $plan.workbuddy_user_root -DshUserRoot $plan.dsh_user_root -AllowAppliedTargets:$options.resume
             if(-not$primaryApplyBinding.pass){throw('Global rule plan preview roots are not canonical: {0}'-f(@($primaryApplyBinding.findings.code)-join', '))}
             # Validate caller-supplied CLI roots, token, and receipt state on the
             # primary plan BEFORE writing any peer target so a bad token or
             # mismatched root cannot leave a half-applied peer CODEBUDDY.md on disk.
-            $callerPrimaryBinding=Test-GlobalRulePlanBinding $plan $options.repo_root $options.codex_user_root $options.claude_user_root -ZCodeUserRoot $zcodeRoot -AntigravityUserRoot $antigravityRoot -WorkBuddyUserRoot $workbuddyRoot -DshUserRoot $dshRoot
+            $callerPrimaryBinding=Test-GlobalRulePlanBinding $plan $options.repo_root $options.codex_user_root $options.claude_user_root -ZCodeUserRoot $zcodeRoot -AntigravityUserRoot $antigravityRoot -WorkBuddyUserRoot $workbuddyRoot -DshUserRoot $dshRoot -AllowAppliedTargets:$options.resume
             if(-not$callerPrimaryBinding.pass){throw('Global rule apply plan validation failed: {0}'-f(@($callerPrimaryBinding.findings.code)-join', '))}
             if([string]::IsNullOrWhiteSpace($options.token)-or$options.token-cne[string]$plan.apply.required_token){throw 'Global rule apply token does not match the plan.'}
+            if($options.resume-and-not(Test-Path -LiteralPath $out)){throw 'Global rule resume requires an existing receipt.'}
             if((Test-Path -LiteralPath $out)-and-not$options.resume){throw 'Global rule apply receipt already exists; use --resume to continue or choose a new receipt path.'}
             $peerReceipt=$null
             $peerReceiptPath=$null
